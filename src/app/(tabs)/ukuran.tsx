@@ -5,6 +5,7 @@ import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Disclaimer } from '@/components/disclaimer';
+import { useAuth } from '@/components/auth-context';
 import { useProfile } from '@/components/profile-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -25,6 +26,7 @@ const MANUAL_DEFAULTS = { waistCm: 80, hipCm: 95, neckCm: 38, chestCm: 90, shoul
 
 export default function UkuranScreen() {
   const theme = useTheme();
+  const { session } = useAuth();
   const { profile } = useProfile();
   const [latest, setLatest] = useState<MeasurementRecord | null>(null);
 
@@ -70,7 +72,7 @@ export default function UkuranScreen() {
     });
     setLatest(next[next.length - 1]);
     try {
-      await updateUserMeasurements(MOCK_USER_ID, {
+      await updateUserMeasurements(session?.userId || MOCK_USER_ID, {
         waistCm,
         hipCm,
         neckCm,

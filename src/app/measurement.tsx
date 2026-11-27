@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useAuth } from '@/components/auth-context';
 import { useProfile } from '@/components/profile-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -24,6 +25,7 @@ type Phase = 'consent' | 'capture' | 'processing' | 'result';
 
 export default function MeasurementScreen() {
   const theme = useTheme();
+  const { session } = useAuth();
   const { profile } = useProfile();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -81,7 +83,7 @@ export default function MeasurementScreen() {
       source: 'photo',
     });
     try {
-      await updateUserMeasurements(MOCK_USER_ID, {
+      await updateUserMeasurements(session?.userId || MOCK_USER_ID, {
         waistCm: pendingResult.waist_cm,
         hipCm: pendingResult.hip_cm,
         armLengthCm: pendingResult.arm_length_cm,

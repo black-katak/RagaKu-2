@@ -13,6 +13,17 @@ const firebaseConfig = {
   appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID,
 };
 
+const missingFirebaseConfig = Object.entries(firebaseConfig)
+  .filter(([, value]) => !value?.trim())
+  .map(([key]) => `EXPO_PUBLIC_FIREBASE_${key === 'apiKey' ? 'API_KEY' : key.replace(/[A-Z]/g, (letter) => `_${letter}`).toUpperCase()}`);
+
+if (missingFirebaseConfig.length > 0) {
+  throw new Error(
+    `Firebase configuration is missing: ${missingFirebaseConfig.join(', ')}. ` +
+      'Copy .env.example to .env, add your Firebase Web app values, and restart Expo.',
+  );
+}
+
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
 // Helper to determine persistence based on platform
@@ -24,8 +35,14 @@ const getAuthPersistence = () => {
   return getRNPersistence ? getRNPersistence(AsyncStorage) : authModule.browserLocalPersistence;
 };
 
-export const auth = authModule.initializeAuth(app, {
-  persistence: getAuthPersistence(),
-});
+export const auth = (() => {
+  const provider = (app as any)._container?.getProvider?.('auth');
+  if (provider?.isInitialized?.()) {
+    return provider.getImmediate();
+  }
+  return authModule.initializeAuth(app, {
+    persistence: getAuthPersistence(),
+  });
+})();
 
 export const db = getFirestore(app);

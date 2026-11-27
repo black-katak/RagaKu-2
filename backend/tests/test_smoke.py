@@ -230,6 +230,63 @@ def test_prompt_incorporates_measurements_and_fitness_preferences():
     assert "Tidak makan pedas" in prompt
 
 
+def test_prompt_incorporates_chat_note():
+    p = _profile()
+    targets = health.calculate_calories(p)
+    prompt = ai_plan.build_user_prompt(
+        p,
+        targets,
+        "preferensi umum",
+        chat_note="Sakit pergelangan tangan kiri, hindari push-up. Alergi udang.",
+    )
+    assert "CATATAN DARI PERCAKAPAN CHAT" in prompt
+    assert "Sakit pergelangan tangan kiri" in prompt
+    assert "Alergi udang" in prompt
+
+
+def test_chat_endpoint_and_simple_json_persistence():
+    from unittest.mock import AsyncMock, patch
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.schemas import ChatResponse
+    from app.services import ai_chat
+
+    ai_chat.clear_chat_history()
+
+    mock_resp = ChatResponse(
+        reply="Saya sudah mencatat kondisi Anda.",
+        note="Sakit lutut kanan: hindari squat",
+    )
+
+    client = TestClient(app)
+    with patch("app.services.ai_chat.chat", new=AsyncMock(return_value=mock_resp)):
+        res = client.post(
+            "/api/v1/chat",
+            json={
+                "message": "Saya lagi sakit lutut kanan",
+                "history": [],
+            },
+        )
+        assert res.status_code == 200
+        data = res.json()
+        assert data["reply"] == "Saya sudah mencatat kondisi Anda."
+        assert data["note"] == "Sakit lutut kanan: hindari squat"
+
+    # Test JSON history storage functions directly
+    ai_chat.save_chat_turn(
+        "Halo saya ingin mulai olahraga",
+        "Halo! Semangat olahraganya.",
+        "Mulai bertahap",
+    )
+    history = ai_chat.load_chat_history()
+    assert len(history) >= 1
+    assert history[-1]["user_message"] == "Halo saya ingin mulai olahraga"
+    assert history[-1]["note"] == "Mulai bertahap"
+
+    ai_chat.clear_chat_history()
+    assert len(ai_chat.load_chat_history()) == 0
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

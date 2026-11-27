@@ -20,6 +20,7 @@ export interface Profile {
   daysPerWeek?: number;
   sessionDurationMin?: number;
   gymMembership?: boolean;
+  chatNote?: string;
 }
 
 /** PRD section 7 screening answers. */

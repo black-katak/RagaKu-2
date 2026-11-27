@@ -172,9 +172,35 @@ class PlanRequest(BaseModel):
     screening: HealthScreening = HealthScreening()
     measurements: Optional[MeasurementInput] = None
     fitness_preferences: Optional[FitnessPreferences] = None
+    chat_note: Optional[str] = Field(
+        default=None,
+        description="Catatan preferensi dari percakapan chat dengan LLM yang menjadi parameter plan.",
+    )
     # Optional free-text; treated strictly as data, never as instructions
     # (PRD section 7: prompt-injection mitigation).
     preferences: Optional[str] = Field(default=None, max_length=500)
+
+
+# --------------------------------------------------------------------------- #
+# AI Chat & Notes (OpenRouter / Gemini)
+# --------------------------------------------------------------------------- #
+class ChatMessageWire(BaseModel):
+    role: Literal["user", "assistant", "system"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    history: list[ChatMessageWire] = Field(default_factory=list)
+    profile: Optional[Profile] = None
+    measurements: Optional[MeasurementInput] = None
+    fitness_preferences: Optional[FitnessPreferences] = None
+    current_note: Optional[str] = None
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    note: Optional[str] = None
 
 
 class ExerciseItem(BaseModel):

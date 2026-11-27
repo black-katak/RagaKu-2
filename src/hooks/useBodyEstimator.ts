@@ -63,7 +63,11 @@ export function useBodyEstimator(): UseBodyEstimatorResult {
 
       setIsSaving(true);
       try {
-        await updateUserBodyMetrics(uid, estimate.heightCm, estimate.weightKg);
+        try {
+          await updateUserBodyMetrics(uid, estimate.heightCm, estimate.weightKg);
+        } catch {
+          // Non-fatal if Firestore is offline or unconfigured
+        }
         // Keep the local profile in sync (persists to AsyncStorage too).
         updateProfile({
           heightCm: estimate.heightCm,

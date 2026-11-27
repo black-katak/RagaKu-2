@@ -306,10 +306,39 @@ export interface PlanFitnessPreferencesWire {
 export interface PlanOptions {
   measurements?: PlanMeasurementWire | null;
   fitnessPreferences?: PlanFitnessPreferencesWire | null;
+  chatNote?: string | null;
   preferences?: string | null;
 }
 
+export interface ChatMessageItem {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  note?: string | null;
+}
+
 export const api = {
+  async chat(payload: {
+    message: string;
+    history?: ChatMessageItem[];
+    profile?: Profile;
+    measurements?: PlanMeasurementWire | null;
+    fitnessPreferences?: PlanFitnessPreferencesWire | null;
+    currentNote?: string | null;
+  }): Promise<ChatResponse> {
+    return postJson<ChatResponse>('/api/v1/chat', {
+      message: payload.message,
+      history: payload.history ?? [],
+      profile: payload.profile ? toWireProfile(payload.profile) : null,
+      measurements: payload.measurements ?? null,
+      fitness_preferences: payload.fitnessPreferences ?? null,
+      current_note: payload.currentNote ?? null,
+    });
+  },
+
   async healthSummary(profile: Profile, standard: BmiStandard) {
     return postJson<unknown>(
       `/api/v1/health-summary?standard=${standard}`,
@@ -326,6 +355,7 @@ export const api = {
     const prefs = isString ? options : options?.preferences;
     const measurements = !isString ? options?.measurements : undefined;
     const fitnessPreferences = !isString ? options?.fitnessPreferences : undefined;
+    const chatNote = (!isString ? options?.chatNote : undefined) ?? profile.chatNote ?? null;
 
     return postJson<PlanResponse>('/api/v1/plan', {
       profile: toWireProfile(profile),
@@ -336,6 +366,7 @@ export const api = {
       },
       measurements: measurements || null,
       fitness_preferences: fitnessPreferences || null,
+      chat_note: chatNote,
       preferences: prefs || null,
     });
   },

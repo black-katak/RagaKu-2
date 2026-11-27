@@ -68,26 +68,38 @@ export default function ActivitiesStep() {
 
   /**
    * Final onboarding submit: persist the collected profile to
-   * `users/{MOCK_USER_ID}` BEFORE entering the main tab layout. A write
-   * failure keeps the user on this screen with a visible error rather than
-   * silently dropping their answers.
+   * `users/{uid}` and the local Profile context before entering the
+   * main tab layout. Cloud Firestore sync is non-fatal so offline
+   * or unconfigured Firebase environments do not block the user.
    */
   const handleSubmit = async () => {
     setSaving(true);
     setSaveError(undefined);
     try {
-      await saveUserProfile(
-        MOCK_USER_ID,
-        toUserProfileInput(data, {
-          displayName: session?.name,
-          email: session?.email,
-        }),
-      );
+      const uid = session?.userId || MOCK_USER_ID;
+
+      // Coba sinkronkan ke Firestore jika tersedia (timeout 3 detik agar tidak menggantung jika offline/gagal)
+      try {
+        await Promise.race([
+          saveUserProfile(
+            uid,
+            toUserProfileInput(data, {
+              displayName: session?.name,
+              email: session?.email,
+            }),
+          ),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('Koneksi Firestore timeout')), 3000),
+          ),
+        ]);
+      } catch (firestoreError) {
+        console.warn('Gagal sinkronisasi profil pengguna ke Firestore (non-fatal):', firestoreError);
+      }
+
       // `complete()` persists the same answers into the local Profile
       // context and flips `completed` in AuthProvider; that in turn moves
       // Stack.Protected's guard in _layout.tsx to the signed-in+completed
-      // group, which is what actually puts the user on the tabs. A manual
-      // `router.replace('/beranda')` here would race that guard switch.
+      // group, which is what actually puts the user on the tabs.
       await complete();
     } catch (error) {
       setSaveError(

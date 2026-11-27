@@ -49,7 +49,8 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
 
   const handleLogin = async () => {
-    const nextEmailError = isValidEmail(email) ? undefined : 'Masukkan email yang valid';
+    const cleanedEmail = email.trim();
+    const nextEmailError = isValidEmail(cleanedEmail) ? undefined : 'Masukkan email yang valid';
     const nextPasswordError = password.length >= 6 ? undefined : 'Kata sandi minimal 6 karakter';
 
     setEmailError(nextEmailError);
@@ -60,7 +61,7 @@ export default function LoginScreen() {
 
     setLoading(true);
     try {
-      await signIn(email, password);
+      await signIn(cleanedEmail, password);
       // Tidak perlu navigasi manual: Stack.Protected di root layout otomatis
       // mengarahkan setelah sesi berubah (lihat src/app/_layout.tsx).
     } catch (e) {

@@ -15,12 +15,14 @@ import { NumberStepper } from '@/components/ui/number-stepper';
 import { PillButton } from '@/components/ui/pill-button';
 import { Segmented } from '@/components/ui/segmented';
 import { BottomTabInset, FontFamily, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MOCK_USER_ID } from '@/constants/mockUser';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
 import { auth } from '@/lib/auth';
 import type { Gender } from '@/lib/health';
 import type { MeasurementRecord } from '@/lib/model';
 import { storage } from '@/lib/storage';
+import { updateUserBodyMetrics } from '@/services/userService';
 
 const DEFAULT_NECK_CM = 38;
 
@@ -74,6 +76,8 @@ export default function ProfilScreen() {
     setSaved(true);
     if (hideTimer.current) clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => setSaved(false), 4000);
+    const uid = session?.userId || MOCK_USER_ID;
+    updateUserBodyMetrics(uid, heightCm, weightKg).catch(() => {});
   };
 
   // UKURAN TUBUH — lingkar leher dipakai untuk estimasi lemak tubuh (US Navy),
