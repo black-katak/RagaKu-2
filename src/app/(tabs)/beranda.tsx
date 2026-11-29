@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   sectionLabel: { letterSpacing: 0.4 },
   rowBetween: { gap: Spacing.two },
   bmiValueRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
-  bmiValue: { fontFamily: FontFamily.headingExtraBold, fontSize: 56, lineHeight: 60 },
+  bmiValue: { fontFamily: FontFamily.headingExtraBold, fontSize: 64, lineHeight: 68 },
   categoryBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999 },
   idealBox: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: Spacing.two, borderRadius: 12 },
   calorieRow: { flexDirection: 'row', gap: Spacing.two },

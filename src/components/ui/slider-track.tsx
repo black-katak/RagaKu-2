@@ -49,6 +49,15 @@ export function SliderTrack({ value, min, max, step = 1, onChange, labels }: Sli
         style={[styles.track, { backgroundColor: theme.border }]}
         onLayout={onLayout}
         hitSlop={12}
+        accessibilityRole="adjustable"
+        accessibilityValue={{ min, max, now: value }}
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === 'increment') {
+            onChange(Math.min(max, value + step));
+          } else if (event.nativeEvent.actionName === 'decrement') {
+            onChange(Math.max(min, value - step));
+          }
+        }}
         {...panResponder.panHandlers}>
         <View
           style={[styles.fill, { backgroundColor: theme.primary, width: `${percent * 100}%` }]}

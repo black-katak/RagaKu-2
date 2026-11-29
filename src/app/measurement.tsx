@@ -139,7 +139,7 @@ export default function MeasurementScreen() {
               <StatTile label="Lebar bahu" value={fmt(pendingResult.shoulder_width_cm)} unit="cm" />
             </View>
 
-            <ThemedText type="small" style={styles.privacyNote}>
+            <ThemedText type="small" themeColor="info" style={styles.privacyNote}>
               Fotonya sudah dihapus dari server. Hanya angka di atas yang disimpan di
               perangkatmu.
             </ThemedText>
@@ -220,10 +220,10 @@ export default function MeasurementScreen() {
                     styles.webNoticeBox,
                     { backgroundColor: theme.backgroundSelected, borderColor: theme.border },
                   ]}>
-                  <ThemedText type="smallBold" style={styles.webNoticeTitle}>
+                  <ThemedText type="smallBold" themeColor="info" style={styles.webNoticeTitle}>
                     Lanjutkan di aplikasi ponsel
                   </ThemedText>
-                  <ThemedText type="small" style={styles.webNoticeText}>
+                  <ThemedText type="small" themeColor="info" style={styles.webNoticeText}>
                     Pengukuran memakai kamera, jadi langkah ini hanya tersedia di ponsel. Hasilnya
                     otomatis muncul di sini setelah tersimpan.
                   </ThemedText>
@@ -350,14 +350,14 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   closeRow: { alignSelf: 'flex-end' },
-  title: { fontFamily: FontFamily.headingBold, fontSize: 28, lineHeight: 32 },
+  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
   subheading: { marginTop: -Spacing.two },
   section: { gap: Spacing.two },
   sectionLabel: { letterSpacing: 0.4 },
   guideRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
   guideText: { flex: 1 },
   statRow: { flexDirection: 'row', gap: Spacing.three },
-  privacyNote: { color: '#134E4A' },
+  privacyNote: {},
   consentRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   consentText: { flex: 1 },
   checkbox: {
@@ -404,6 +404,6 @@ const styles = StyleSheet.create({
   cancelRow: { alignItems: 'center', paddingVertical: Spacing.two },
   pressed: { opacity: 0.6 },
   webNoticeBox: { gap: Spacing.one, padding: Spacing.three, borderRadius: 12, borderWidth: 1 },
-  webNoticeTitle: { color: '#134E4A' },
-  webNoticeText: { color: '#134E4A' },
+  webNoticeTitle: {},
+  webNoticeText: {},
 });

@@ -68,9 +68,8 @@ export function BodyDiagram({ view, activeZones, onToggleZone }: BodyDiagramProp
         accessibilityRole="button"
         accessibilityLabel={zoneLabel[leftShoulder]}
         accessibilityState={{ selected: isActive(leftShoulder) }}
-        style={[styles.hotspot, { top: 44, left: 22 }]}
-        hitSlop={12}>
-        <ThemedText type="smallBold" style={{ color: zoneColor(leftShoulder) }}>
+        style={[styles.hotspot, { top: 40, left: 30 }]}>
+        <ThemedText type="small" style={{ color: zoneColor(leftShoulder) }}>
           {zoneLabel[leftShoulder]}
         </ThemedText>
       </Pressable>
@@ -80,9 +79,8 @@ export function BodyDiagram({ view, activeZones, onToggleZone }: BodyDiagramProp
         accessibilityRole="button"
         accessibilityLabel={zoneLabel[rightShoulder]}
         accessibilityState={{ selected: isActive(rightShoulder) }}
-        style={[styles.hotspot, { top: 44, right: 2 }]}
-        hitSlop={12}>
-        <ThemedText type="smallBold" style={{ color: zoneColor(rightShoulder) }}>
+        style={[styles.hotspot, { top: 40, right: 30 }]}>
+        <ThemedText type="small" style={{ color: zoneColor(rightShoulder) }}>
           {zoneLabel[rightShoulder]}
         </ThemedText>
       </Pressable>
@@ -93,9 +91,8 @@ export function BodyDiagram({ view, activeZones, onToggleZone }: BodyDiagramProp
           accessibilityRole="button"
           accessibilityLabel={zoneLabel.punggung}
           accessibilityState={{ selected: isActive('punggung') }}
-          style={[styles.hotspot, { top: 118, left: 108 }]}
-          hitSlop={12}>
-          <ThemedText type="smallBold" style={{ color: zoneColor('punggung') }}>
+          style={[styles.hotspot, { top: 110, left: 58 }]}>
+          <ThemedText type="small" style={{ color: zoneColor('punggung') }}>
             {zoneLabel.punggung}
           </ThemedText>
         </Pressable>
@@ -106,9 +103,8 @@ export function BodyDiagram({ view, activeZones, onToggleZone }: BodyDiagramProp
         accessibilityRole="button"
         accessibilityLabel={zoneLabel[leftKnee]}
         accessibilityState={{ selected: isActive(leftKnee) }}
-        style={[styles.hotspot, { top: 208, left: 4 }]}
-        hitSlop={12}>
-        <ThemedText type="smallBold" style={{ color: zoneColor(leftKnee) }}>
+        style={[styles.hotspot, { top: 198, left: 44 }]}>
+        <ThemedText type="small" style={{ color: zoneColor(leftKnee) }}>
           {zoneLabel[leftKnee]}
         </ThemedText>
       </Pressable>
@@ -118,9 +114,8 @@ export function BodyDiagram({ view, activeZones, onToggleZone }: BodyDiagramProp
         accessibilityRole="button"
         accessibilityLabel={zoneLabel[rightKnee]}
         accessibilityState={{ selected: isActive(rightKnee) }}
-        style={[styles.hotspot, { top: 208, right: 2 }]}
-        hitSlop={12}>
-        <ThemedText type="smallBold" style={{ color: zoneColor(rightKnee) }}>
+        style={[styles.hotspot, { top: 198, right: 44 }]}>
+        <ThemedText type="small" style={{ color: zoneColor(rightKnee) }}>
           {zoneLabel[rightKnee]}
         </ThemedText>
       </Pressable>
@@ -136,5 +131,9 @@ const styles = StyleSheet.create({
   },
   hotspot: {
     position: 'absolute',
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

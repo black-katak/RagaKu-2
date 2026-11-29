@@ -265,7 +265,7 @@ const styles = StyleSheet.create({
   eyebrow: { letterSpacing: 0.6, textTransform: 'uppercase' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pressed: { opacity: 0.6 },
-  title: { fontFamily: FontFamily.headingBold, fontSize: 28, lineHeight: 32 },
+  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
   section: { gap: Spacing.three },
   sectionLabel: { letterSpacing: 0.4 },
   statRow: { flexDirection: 'row', gap: Spacing.two },

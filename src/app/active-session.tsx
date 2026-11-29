@@ -250,7 +250,7 @@ export default function ActiveSessionScreen() {
             ))}
           </View>
 
-          <View style={[styles.tipBox, { backgroundColor: '#FFF7ED', borderColor: theme.warning }]}>
+          <View style={[styles.tipBox, { backgroundColor: theme.warningSurface, borderColor: theme.warning }]}>
             <Ionicons name="shield-checkmark" size={16} color={theme.warning} />
             <View style={styles.tipTextBlock}>
               <View style={styles.tipTitleRow}>

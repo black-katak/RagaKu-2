@@ -133,7 +133,7 @@ export default function ActivitiesStep() {
           </View>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Gaya latihan (opsional)
             </ThemedText>
             <View style={styles.chipRow}>
@@ -149,7 +149,7 @@ export default function ActivitiesStep() {
           </Card>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Hari per minggu
             </ThemedText>
 

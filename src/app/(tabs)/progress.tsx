@@ -83,7 +83,7 @@ export default function ProgressScreen() {
   );
 
   const savedBanner = showSavedBanner ? (
-    <View style={[styles.savedBanner, { backgroundColor: '#134E4A' }]}>
+    <View style={[styles.savedBanner, { backgroundColor: theme.info }]}>
       <Ionicons name="checkmark-circle-outline" size={16} color="#FFFFFF" />
       <ThemedText type="small" style={styles.savedBannerText}>
         Catatan berat hari ini tersimpan. Tren mingguan muncul setelah tiga catatan.

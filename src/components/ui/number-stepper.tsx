@@ -47,7 +47,7 @@ export function NumberStepper({
 
   return (
     <View style={styles.row}>
-      <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
+      <ThemedText type="smallBold" style={styles.label}>
         {label}
       </ThemedText>
 

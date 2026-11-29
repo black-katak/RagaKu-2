@@ -98,7 +98,7 @@ export default function HealthStep() {
           </Card>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Kondisi cepat
             </ThemedText>
             <View style={styles.chipRow}>
@@ -114,7 +114,7 @@ export default function HealthStep() {
           </Card>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Riwayat lain (opsional)
             </ThemedText>
             <TextInput

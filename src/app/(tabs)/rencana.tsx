@@ -570,8 +570,8 @@ function MessageBubble({
   if (message.kind === 'screening_blocked') {
     return (
       <View style={styles.bubbleRow}>
-        <View style={[styles.stateBox, { backgroundColor: '#FFF7ED', borderColor: '#B45309' }]}>
-          <ThemedText type="smallBold" style={{ color: '#B45309', letterSpacing: 0.4 }}>
+        <View style={[styles.stateBox, { backgroundColor: theme.warningSurface, borderColor: theme.warning }]}>
+          <ThemedText type="smallBold" style={{ color: theme.warning, letterSpacing: 0.4 }}>
             RENCANA TIDAK DIBUAT
           </ThemedText>
           <ThemedText type="smallBold" style={styles.stateHeading}>
@@ -600,9 +600,9 @@ function MessageBubble({
   // error_retry
   const copy =
     message.errorKind === 'rate_limit'
-      ? { label: 'TERLALU BANYAK PERMINTAAN', heading: 'Tunggu beberapa menit', color: '#B45309', buttonLabel: 'Coba lagi nanti' }
+      ? { label: 'TERLALU BANYAK PERMINTAAN', heading: 'Tunggu beberapa menit', color: theme.warning, buttonLabel: 'Coba lagi nanti' }
       : message.errorKind === 'ai_failed'
-        ? { label: 'RENCANA GAGAL DIBUAT', heading: 'Layanan AI tidak merespons', color: '#B91C1C', buttonLabel: 'Coba lagi' }
+        ? { label: 'RENCANA GAGAL DIBUAT', heading: 'Layanan AI tidak merespons', color: theme.danger, buttonLabel: 'Coba lagi' }
         : { label: undefined, heading: undefined, color: theme.warning, buttonLabel: 'Coba lagi' };
   return (
     <View style={styles.bubbleRow}>

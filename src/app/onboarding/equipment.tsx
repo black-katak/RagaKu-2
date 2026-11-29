@@ -125,7 +125,7 @@ export default function EquipmentStep() {
           </Pressable>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Alat lain (opsional)
             </ThemedText>
             <TextInput

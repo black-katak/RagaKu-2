@@ -51,7 +51,7 @@ export default function BiometricStep() {
           />
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Jenis kelamin
             </ThemedText>
             <View style={styles.genderRow}>
@@ -91,7 +91,7 @@ export default function BiometricStep() {
           </Card>
 
           <Card style={styles.section}>
-            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+            <ThemedText type="smallBold" style={styles.sectionLabel}>
               Usia
             </ThemedText>
             <ThemedText type="title" style={styles.ageValue}>
@@ -137,7 +137,7 @@ export default function BiometricStep() {
 
           <Card style={styles.section}>
             <View style={styles.rowBetween}>
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+              <ThemedText type="smallBold" style={styles.sectionLabel}>
                 Target utama
               </ThemedText>
             </View>
