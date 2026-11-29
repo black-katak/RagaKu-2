@@ -30,9 +30,12 @@ export function Segmented<T extends string | number>({
           <Pressable
             key={String(option.value)}
             onPress={() => onChange(option.value)}
-            style={[
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            style={({ pressed }) => [
               styles.segment,
               selected && { backgroundColor: theme.primary },
+              pressed && styles.pressed,
             ]}>
             <ThemedText
               type="smallBold"
@@ -60,5 +63,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: Spacing.two,
     borderRadius: 999,
+  },
+  pressed: {
+    opacity: 0.7,
   },
 });

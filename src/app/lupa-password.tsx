@@ -91,7 +91,11 @@ export default function LupaPasswordScreen() {
         />
       </View>
 
-      <Pressable style={styles.footerRow} hitSlop={8} onPress={() => router.back()}>
+      <Pressable
+        style={({ pressed }) => [styles.footerRow, pressed && styles.pressed]}
+        hitSlop={8}
+        accessibilityRole="button"
+        onPress={() => router.back()}>
         <ThemedText type="smallBold" themeColor="primary">
           Kembali ke halaman masuk
         </ThemedText>
@@ -188,6 +192,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: Spacing.two,
   },
+  pressed: { opacity: 0.6 },
 
   // Web ≥880px: brand panel (left) + form card (right), per Figma "RagaKu v2 — Web".
   safeAreaWide: {

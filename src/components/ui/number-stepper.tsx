@@ -56,7 +56,11 @@ export function NumberStepper({
           onPress={decrement}
           accessibilityRole="button"
           accessibilityLabel={`Kurangi ${label}`}
-          style={[styles.circleButton, { backgroundColor: theme.background, borderColor: theme.border }]}>
+          style={({ pressed }) => [
+            styles.circleButton,
+            { backgroundColor: theme.background, borderColor: theme.border },
+            pressed && styles.circlePressed,
+          ]}>
           <Ionicons name="remove" size={20} color={theme.text} />
         </Pressable>
 
@@ -82,7 +86,11 @@ export function NumberStepper({
           onPress={increment}
           accessibilityRole="button"
           accessibilityLabel={`Tambah ${label}`}
-          style={[styles.circleButton, { backgroundColor: theme.background, borderColor: theme.border }]}>
+          style={({ pressed }) => [
+            styles.circleButton,
+            { backgroundColor: theme.background, borderColor: theme.border },
+            pressed && styles.circlePressed,
+          ]}>
           <Ionicons name="add" size={20} color={theme.text} />
         </Pressable>
       </View>
@@ -109,6 +117,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  circlePressed: {
+    opacity: 0.6,
   },
   valueBlock: {
     flexDirection: 'row',

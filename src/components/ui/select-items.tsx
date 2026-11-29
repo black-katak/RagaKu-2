@@ -27,7 +27,11 @@ export function SelectGridCard({
   const theme = useTheme();
 
   return (
-    <Pressable onPress={onPress} style={[styles.gridFlex, style]}>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected }}
+      style={({ pressed }) => [styles.gridFlex, pressed && styles.pressed, style]}>
       <View
         style={[
           styles.gridCard,
@@ -93,7 +97,12 @@ export function SelectRowItem({
   const theme = useTheme();
 
   return (
-    <Pressable onPress={disabled ? undefined : onPress} disabled={disabled} style={style}>
+    <Pressable
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ selected: !!selected, disabled: !!disabled }}
+      style={({ pressed }) => [pressed && !disabled && styles.pressed, style]}>
       <View
         style={[
           styles.row,
@@ -145,6 +154,9 @@ export function SelectRowItem({
 }
 
 const styles = StyleSheet.create({
+  pressed: {
+    opacity: 0.75,
+  },
   gridFlex: {
     flexBasis: '46%',
     flexGrow: 1,

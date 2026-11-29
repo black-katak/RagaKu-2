@@ -105,7 +105,11 @@ export default function UkuranScreen() {
         <ScrollView
           contentContainerStyle={[styles.scrollContent, { paddingBottom: BottomTabInset + Spacing.six }]}
           showsVerticalScrollIndicator={false}>
-          <Pressable onPress={() => router.push('/profil')} style={styles.backRow} hitSlop={8}>
+          <Pressable
+            onPress={() => router.push('/profil')}
+            style={({ pressed }) => [styles.backRow, pressed && styles.pressed]}
+            hitSlop={8}
+            accessibilityRole="button">
             <Ionicons name="chevron-back" size={18} color={theme.textSecondary} />
             <ThemedText type="small" themeColor="textSecondary">
               Kembali ke Profil
@@ -260,6 +264,7 @@ const styles = StyleSheet.create({
   },
   eyebrow: { letterSpacing: 0.6, textTransform: 'uppercase' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  pressed: { opacity: 0.6 },
   title: { fontFamily: FontFamily.headingBold, fontSize: 28, lineHeight: 32 },
   section: { gap: Spacing.three },
   sectionLabel: { letterSpacing: 0.4 },

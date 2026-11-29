@@ -109,8 +109,10 @@ export default function LoginScreen() {
 
         <View style={styles.optionsRow}>
           <Pressable
-            style={styles.rememberRow}
+            style={({ pressed }) => [styles.rememberRow, pressed && styles.pressed]}
             hitSlop={8}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: rememberMe }}
             onPress={() => setRememberMe((value) => !value)}>
             <Ionicons
               name={rememberMe ? 'checkbox' : 'square-outline'}
@@ -122,7 +124,11 @@ export default function LoginScreen() {
             </ThemedText>
           </Pressable>
 
-          <Pressable hitSlop={8} onPress={() => router.push('/lupa-password')}>
+          <Pressable
+            style={({ pressed }) => pressed && styles.pressed}
+            hitSlop={8}
+            accessibilityRole="button"
+            onPress={() => router.push('/lupa-password')}>
             <ThemedText type="smallBold" themeColor="primary" style={styles.forgotText}>
               Lupa kata sandi?
             </ThemedText>
@@ -147,7 +153,11 @@ export default function LoginScreen() {
         <ThemedText type="default" themeColor="textSecondary">
           Belum punya akun?{' '}
         </ThemedText>
-        <Pressable hitSlop={8} onPress={() => router.push('/registrasi')}>
+        <Pressable
+          style={({ pressed }) => pressed && styles.pressed}
+          hitSlop={8}
+          accessibilityRole="button"
+          onPress={() => router.push('/registrasi')}>
           <ThemedText type="default" themeColor="primary" style={styles.footerLink}>
             Daftar
           </ThemedText>
@@ -246,6 +256,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   forgotText: {
     fontSize: 11,

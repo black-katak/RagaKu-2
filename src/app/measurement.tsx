@@ -158,7 +158,12 @@ export default function MeasurementScreen() {
       <ThemedView style={styles.container}>
         <SafeAreaView style={styles.safeArea}>
           <ScrollView contentContainerStyle={styles.scrollContent}>
-            <Pressable onPress={() => router.back()} hitSlop={10} style={styles.closeRow}>
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup"
+              style={({ pressed }) => [styles.closeRow, pressed && styles.pressed]}>
               <Ionicons name="close" size={24} color={theme.text} />
             </Pressable>
 
@@ -186,7 +191,11 @@ export default function MeasurementScreen() {
               </ThemedText>
             </Card>
 
-            <Pressable style={styles.consentRow} onPress={() => setConsented((v) => !v)}>
+            <Pressable
+              style={({ pressed }) => [styles.consentRow, pressed && styles.pressed]}
+              onPress={() => setConsented((v) => !v)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: consented }}>
               <View
                 style={[
                   styles.checkbox,
@@ -219,7 +228,11 @@ export default function MeasurementScreen() {
                     otomatis muncul di sini setelah tersimpan.
                   </ThemedText>
                 </View>
-                <Pressable onPress={() => router.back()} hitSlop={10} style={styles.cancelRow}>
+                <Pressable
+                  onPress={() => router.back()}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.cancelRow, pressed && styles.pressed]}>
                   <ThemedText type="smallBold">Tutup</ThemedText>
                 </Pressable>
               </>
@@ -291,7 +304,11 @@ export default function MeasurementScreen() {
                 <PillButton label="Ambil foto seluruh badan" onPress={capture} />
               ) : null}
               <PillButton label="Pilih dari galeri" variant="outline" onPress={pickFromLibrary} />
-              <Pressable onPress={() => router.back()} hitSlop={10} style={styles.cancelRow}>
+              <Pressable
+                onPress={() => router.back()}
+                hitSlop={10}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.cancelRow, pressed && styles.pressed]}>
                 <ThemedText type="smallBold" themeColor="textSecondary">
                   Tutup
                 </ThemedText>
@@ -385,6 +402,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   cancelRow: { alignItems: 'center', paddingVertical: Spacing.two },
+  pressed: { opacity: 0.6 },
   webNoticeBox: { gap: Spacing.one, padding: Spacing.three, borderRadius: 12, borderWidth: 1 },
   webNoticeTitle: { color: '#134E4A' },
   webNoticeText: { color: '#134E4A' },

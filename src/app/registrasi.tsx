@@ -184,8 +184,10 @@ export default function RegistrasiScreen() {
         </View>
 
         <Pressable
-          style={styles.termsRow}
+          style={({ pressed }) => [styles.termsRow, pressed && styles.pressed]}
           hitSlop={8}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: agreed }}
           onPress={() => {
             setAgreed((value) => !value);
             if (agreeError) setAgreeError(undefined);
@@ -223,7 +225,11 @@ export default function RegistrasiScreen() {
         <ThemedText type="small" themeColor="textSecondary">
           Sudah punya akun?{' '}
         </ThemedText>
-        <Pressable hitSlop={8} onPress={() => router.back()}>
+        <Pressable
+          style={({ pressed }) => pressed && styles.pressed}
+          hitSlop={8}
+          accessibilityRole="button"
+          onPress={() => router.back()}>
           <ThemedText type="smallBold" themeColor="primary">
             Masuk di sini
           </ThemedText>
@@ -331,6 +337,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 10,
+  },
+  pressed: {
+    opacity: 0.6,
   },
   termsText: {
     flex: 1,

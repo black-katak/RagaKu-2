@@ -60,7 +60,9 @@ export default function BiometricStep() {
                 return (
                   <Pressable
                     key={option.value}
-                    style={styles.genderFlex}
+                    style={({ pressed }) => [styles.genderFlex, pressed && styles.cardPressed]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
                     onPress={() => update({ gender: option.value })}>
                     <Card selected={selected} style={styles.genderCard}>
                       <Ionicons
@@ -143,7 +145,12 @@ export default function BiometricStep() {
               {GOAL_OPTIONS.map((option) => {
                 const selected = data.goals.includes(option.value);
                 return (
-                  <Pressable key={option.value} onPress={() => toggleInList('goals', option.value)}>
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    style={({ pressed }) => pressed && styles.cardPressed}
+                    onPress={() => toggleInList('goals', option.value)}>
                     <Card selected={selected} style={styles.goalRow}>
                       <View
                         style={[
@@ -231,6 +238,9 @@ const styles = StyleSheet.create({
   },
   genderFlex: {
     flex: 1,
+  },
+  cardPressed: {
+    opacity: 0.8,
   },
   genderCard: {
     alignItems: 'center',

@@ -79,7 +79,11 @@ export default function EquipmentStep() {
           />
 
           {/* Category A: Full Gym (single-select) */}
-          <Pressable onPress={() => selectCategory('full-gym')}>
+          <Pressable
+            onPress={() => selectCategory('full-gym')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeCategory === 'full-gym' }}
+            style={({ pressed }) => pressed && styles.cardPressed}>
             <Card selected={activeCategory === 'full-gym'} style={styles.categorySection}>
               <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Gym lengkap
@@ -91,7 +95,11 @@ export default function EquipmentStep() {
           </Pressable>
 
           {/* Category B: Alat Rumahan / Home Gym (single-select category + multi-select items) */}
-          <Pressable onPress={() => selectCategory('home-gym')}>
+          <Pressable
+            onPress={() => selectCategory('home-gym')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeCategory === 'home-gym' }}
+            style={({ pressed }) => pressed && styles.cardPressed}>
             <Card selected={activeCategory === 'home-gym'} style={styles.categorySection}>
               <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Alat rumahan
@@ -136,7 +144,11 @@ export default function EquipmentStep() {
           </Card>
 
           {/* Category C: Tanpa Alat / Bodyweight (single-select) */}
-          <Pressable onPress={() => selectCategory('bodyweight')}>
+          <Pressable
+            onPress={() => selectCategory('bodyweight')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeCategory === 'bodyweight' }}
+            style={({ pressed }) => pressed && styles.cardPressed}>
             <Card selected={activeCategory === 'bodyweight'} style={styles.categorySection}>
               <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Tanpa alat
@@ -148,7 +160,11 @@ export default function EquipmentStep() {
           </Pressable>
 
           {/* Category D: Kardio (single-select) */}
-          <Pressable onPress={() => selectCategory('kardio')}>
+          <Pressable
+            onPress={() => selectCategory('kardio')}
+            accessibilityRole="button"
+            accessibilityState={{ selected: activeCategory === 'kardio' }}
+            style={({ pressed }) => pressed && styles.cardPressed}>
             <Card selected={activeCategory === 'kardio'} style={styles.categorySection}>
               <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Kardio
@@ -192,6 +208,9 @@ const styles = StyleSheet.create({
   },
   categorySection: {
     gap: Spacing.two,
+  },
+  cardPressed: {
+    opacity: 0.8,
   },
   categoryTitle: {
     fontSize: 20,
