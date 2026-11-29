@@ -10,9 +10,11 @@ type ChipProps = {
   onPress?: () => void;
   icon?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Figma specs most chips with weight 700, but some screens (e.g. equipment list) call for 400. */
+  bold?: boolean;
 };
 
-export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
+export function Chip({ label, selected, onPress, icon, style, bold = true }: ChipProps) {
   const theme = useTheme();
 
   return (
@@ -30,7 +32,7 @@ export function Chip({ label, selected, onPress, icon, style }: ChipProps) {
         style,
       ]}>
       {icon ? <View style={styles.icon}>{icon}</View> : null}
-      <ThemedText type="smallBold" style={{ color: selected ? '#FFFFFF' : theme.text }}>
+      <ThemedText type={bold ? 'smallBold' : 'small'} style={{ color: selected ? '#FFFFFF' : theme.text }}>
         {label}
       </ThemedText>
     </Pressable>

@@ -193,13 +193,13 @@ export function toBiologicalSex(gender: OnboardingGender | null): BiologicalSex 
  * calorie goal the backend accepts. Precedence: an explicit weight-loss goal
  * wins, then the mass-gain goals, else maintain.
  *
- * `'ketahanan'` maps to `'gain'` because the onboarding UI labels it
+ * `'naik-berat'` maps to `'gain'` because the onboarding UI labels it
  * "Naikkan Berat Badan / Bulking Bersih & Surplus"
  * (`src/app/onboarding/biometric.tsx`), not endurance in the cardio sense.
  */
 export function toCalorieGoal(goals: OnboardingData['goals']): CalorieGoal {
   if (goals.includes('turun-berat')) return 'lose';
-  if (goals.includes('bentuk-otot') || goals.includes('ketahanan')) return 'gain';
+  if (goals.includes('bentuk-otot') || goals.includes('naik-berat')) return 'gain';
   return 'maintain';
 }
 

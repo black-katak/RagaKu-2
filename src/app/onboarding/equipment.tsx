@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useOnboarding, type Equipment } from '@/components/onboarding/onboarding-context';
@@ -15,21 +15,23 @@ import { useTheme } from '@/hooks/use-theme';
 
 // Home Gym equipment sub-items map onto the existing flat Equipment[] model.
 const HOME_GYM_EQUIPMENT: { value: Equipment; label: string }[] = [
-  { value: 'dumbbell', label: 'Dumbbell Pasang' },
-  { value: 'resistance-band', label: 'Resistance Band' },
-  { value: 'pull-up-bar', label: 'Pull-up Bar Portable' },
+  { value: 'dumbbell', label: 'Dumbbell' },
+  { value: 'resistance-band', label: 'Resistance band' },
+  { value: 'pull-up-bar', label: 'Pull-up bar' },
   { value: 'kettlebell', label: 'Kettlebell' },
+  { value: 'matras', label: 'Matras' },
 ];
+const HOME_GYM_VALUES = HOME_GYM_EQUIPMENT.map((item) => item.value);
 
-// Four visual categories (finding #4). Only 'home-gym' exposes a multi-select chip grid;
-// the other three are single-select and set a sensible Equipment[] subset directly.
+// Four visual categories. Each maps to a distinct, non-overlapping equipment set so the
+// active category can be derived straight from data.equipment -- no separate UI-only state.
 type Category = 'full-gym' | 'home-gym' | 'bodyweight' | 'kardio';
 
 const CATEGORY_EQUIPMENT: Record<Category, Equipment[]> = {
-  'full-gym': ['barbell'],
+  'full-gym': ['barbell', 'dumbbell', 'bench', 'cable-machine'],
   'home-gym': ['dumbbell'],
   bodyweight: ['bodyweight'],
-  kardio: ['bodyweight'],
+  kardio: ['cardio-machine'],
 };
 
 const CATEGORY_LABELS: Record<Category, string> = {
@@ -39,29 +41,24 @@ const CATEGORY_LABELS: Record<Category, string> = {
   kardio: 'Kardio',
 };
 
+function detectCategory(equipment: Equipment[]): Category {
+  if (equipment.includes('barbell') || equipment.includes('bench') || equipment.includes('cable-machine')) {
+    return 'full-gym';
+  }
+  if (equipment.includes('cardio-machine')) return 'kardio';
+  if (equipment.some((item) => HOME_GYM_VALUES.includes(item))) return 'home-gym';
+  return 'bodyweight';
+}
+
 export default function EquipmentStep() {
   const theme = useTheme();
   const { data, update, toggleInList } = useOnboarding();
+  const [otherNote, setOtherNote] = useState(data.otherEquipmentNote ?? '');
 
-  // Derive the active visual category from the existing equipment[] data, since the
-  // data model isn't extended: home-gym items win, else bodyweight, else full-gym (barbell).
-  const homeGymItems = data.equipment.filter((item) =>
-    HOME_GYM_EQUIPMENT.some((option) => option.value === item),
-  );
-  // bodyweight and kardio both map to equipment=['bodyweight'] (no new data-model field),
-  // so track which one the user explicitly tapped purely for card highlighting.
-  const [visualOverride, setVisualOverride] = useState<Category | null>(null);
+  const activeCategory = detectCategory(data.equipment);
+  const homeGymItems = data.equipment.filter((item) => HOME_GYM_VALUES.includes(item));
 
-  const activeCategory: Category = homeGymItems.length
-    ? 'home-gym'
-    : data.equipment.includes('barbell')
-      ? 'full-gym'
-      : visualOverride ?? 'bodyweight';
-
-  const selectCategory = (category: Category) => {
-    setVisualOverride(category === 'bodyweight' || category === 'kardio' ? category : null);
-    update({ equipment: CATEGORY_EQUIPMENT[category] });
-  };
+  const selectCategory = (category: Category) => update({ equipment: CATEGORY_EQUIPMENT[category] });
 
   const statusLabel =
     activeCategory === 'home-gym'
@@ -75,7 +72,6 @@ export default function EquipmentStep() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <OnboardingHeader
-            eyebrow="PERALATAN"
             step={3}
             totalSteps={4}
             title="ALAT YANG KAMU PUNYA"
@@ -85,7 +81,7 @@ export default function EquipmentStep() {
           {/* Category A: Full Gym (single-select) */}
           <Pressable onPress={() => selectCategory('full-gym')}>
             <Card selected={activeCategory === 'full-gym'} style={styles.categorySection}>
-              <ThemedText type="subtitle" style={styles.categoryTitle}>
+              <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Gym lengkap
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -97,7 +93,7 @@ export default function EquipmentStep() {
           {/* Category B: Alat Rumahan / Home Gym (single-select category + multi-select items) */}
           <Pressable onPress={() => selectCategory('home-gym')}>
             <Card selected={activeCategory === 'home-gym'} style={styles.categorySection}>
-              <ThemedText type="subtitle" style={styles.categoryTitle}>
+              <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Alat rumahan
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -110,6 +106,7 @@ export default function EquipmentStep() {
                     <Chip
                       key={option.value}
                       label={option.label}
+                      bold={false}
                       selected={data.equipment.includes(option.value)}
                       onPress={() => toggleInList('equipment', option.value)}
                     />
@@ -119,10 +116,29 @@ export default function EquipmentStep() {
             </Card>
           </Pressable>
 
+          <Card style={styles.section}>
+            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+              Alat lain (opsional)
+            </ThemedText>
+            <TextInput
+              value={otherNote}
+              onChangeText={(text) => {
+                setOtherNote(text);
+                update({ otherEquipmentNote: text });
+              }}
+              placeholder="Contoh: bangku lipat, TRX"
+              placeholderTextColor={theme.textMuted}
+              style={[
+                styles.otherInput,
+                { borderColor: theme.border, color: theme.text, backgroundColor: theme.background },
+              ]}
+            />
+          </Card>
+
           {/* Category C: Tanpa Alat / Bodyweight (single-select) */}
           <Pressable onPress={() => selectCategory('bodyweight')}>
             <Card selected={activeCategory === 'bodyweight'} style={styles.categorySection}>
-              <ThemedText type="subtitle" style={styles.categoryTitle}>
+              <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Tanpa alat
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -131,10 +147,10 @@ export default function EquipmentStep() {
             </Card>
           </Pressable>
 
-          {/* Category D: Kardio (single-select, visual-only -> maps to bodyweight subset) */}
+          {/* Category D: Kardio (single-select) */}
           <Pressable onPress={() => selectCategory('kardio')}>
             <Card selected={activeCategory === 'kardio'} style={styles.categorySection}>
-              <ThemedText type="subtitle" style={styles.categoryTitle}>
+              <ThemedText type="smallBold" style={styles.categoryTitle}>
                 Kardio
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
@@ -180,6 +196,18 @@ const styles = StyleSheet.create({
   categoryTitle: {
     fontSize: 20,
     lineHeight: 24,
+  },
+  section: {
+    gap: Spacing.two,
+  },
+  sectionLabel: {
+    letterSpacing: 0.4,
+  },
+  otherInput: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: Spacing.three,
+    fontSize: 15,
   },
   chipRow: {
     flexDirection: 'row',

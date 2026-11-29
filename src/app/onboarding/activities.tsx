@@ -107,7 +107,6 @@ export default function ActivitiesStep() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <OnboardingHeader
-            eyebrow="LANGKAH TERAKHIR"
             step={4}
             totalSteps={4}
             title="OLAHRAGA FAVORIT"

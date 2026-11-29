@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type NumberStepperProps = {
@@ -15,6 +16,10 @@ type NumberStepperProps = {
   onChange: (value: number) => void;
 };
 
+function clamp(value: number, min: number, max: number) {
+  return Math.min(max, Math.max(min, value));
+}
+
 export function NumberStepper({
   label,
   value,
@@ -25,27 +30,49 @@ export function NumberStepper({
   onChange,
 }: NumberStepperProps) {
   const theme = useTheme();
+  // Draft stays a string while editing so the user can clear digits before
+  // typing a new value; it only commits (clamped) on blur/submit.
+  const [draft, setDraft] = useState<string | null>(null);
 
-  const decrement = () => onChange(Math.max(min, +(value - step).toFixed(1)));
-  const increment = () => onChange(Math.min(max, +(value + step).toFixed(1)));
+  const commit = (text: string) => {
+    const parsed = Number(text.replace(',', '.'));
+    if (text.trim() !== '' && Number.isFinite(parsed)) {
+      onChange(+clamp(parsed, min, max).toFixed(1));
+    }
+    setDraft(null);
+  };
+
+  const decrement = () => onChange(+clamp(value - step, min, max).toFixed(1));
+  const increment = () => onChange(+clamp(value + step, min, max).toFixed(1));
 
   return (
     <View style={styles.row}>
       <ThemedText type="smallBold" themeColor="textSecondary" style={styles.label}>
-        {label.toUpperCase()}
+        {label}
       </ThemedText>
 
       <View style={styles.controlRow}>
         <Pressable
           onPress={decrement}
+          accessibilityRole="button"
+          accessibilityLabel={`Kurangi ${label}`}
           style={[styles.circleButton, { backgroundColor: theme.background, borderColor: theme.border }]}>
           <Ionicons name="remove" size={20} color={theme.text} />
         </Pressable>
 
         <View style={styles.valueBlock}>
-          <ThemedText type="title" style={styles.value}>
-            {value}
-          </ThemedText>
+          <TextInput
+            value={draft ?? String(value)}
+            onChangeText={setDraft}
+            onFocus={() => setDraft(String(value))}
+            onBlur={() => draft !== null && commit(draft)}
+            onSubmitEditing={(e) => commit(e.nativeEvent.text)}
+            keyboardType="decimal-pad"
+            selectTextOnFocus
+            textAlign="center"
+            accessibilityLabel={label}
+            style={[styles.value, { color: theme.text }]}
+          />
           <ThemedText type="smallBold" themeColor="textSecondary" style={styles.unit}>
             {unit}
           </ThemedText>
@@ -53,8 +80,10 @@ export function NumberStepper({
 
         <Pressable
           onPress={increment}
-          style={[styles.circleButton, { backgroundColor: theme.primary }]}>
-          <Ionicons name="add" size={20} color="#FFFFFF" />
+          accessibilityRole="button"
+          accessibilityLabel={`Tambah ${label}`}
+          style={[styles.circleButton, { backgroundColor: theme.background, borderColor: theme.border }]}>
+          <Ionicons name="add" size={20} color={theme.text} />
         </Pressable>
       </View>
     </View>
@@ -87,8 +116,11 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   value: {
+    fontFamily: FontFamily.headingExtraBold,
     fontSize: 40,
     lineHeight: 44,
+    minWidth: 72,
+    padding: 0,
   },
   unit: {
     fontSize: 16,

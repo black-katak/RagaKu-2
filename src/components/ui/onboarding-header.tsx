@@ -7,7 +7,6 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type OnboardingHeaderProps = {
-  eyebrow: string;
   step: number;
   totalSteps: number;
   title: string;
@@ -16,7 +15,6 @@ type OnboardingHeaderProps = {
 };
 
 export function OnboardingHeader({
-  eyebrow,
   step,
   totalSteps,
   title,
@@ -32,42 +30,20 @@ export function OnboardingHeader({
         <Pressable
           onPress={onBack ?? (() => router.back())}
           hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Kembali"
           style={[styles.iconButton, { borderColor: theme.border }]}>
           <Ionicons name="chevron-back" size={18} color={theme.text} />
         </Pressable>
 
-        {/* RagaKu brand lockup, reused from auth-header pattern (finding #1) */}
-        <View style={styles.logoRow}>
-          <View style={[styles.logoMark, { backgroundColor: theme.primary }]}>
-            <Ionicons name="pulse" size={14} color="#FFFFFF" />
-          </View>
-          <ThemedText type="smallBold" style={styles.logoWord}>
-            RAGAKU
+        <View style={styles.progressRow}>
+          <ThemedText type="smallBold" themeColor="textSecondary">
+            {step} dari {totalSteps}
           </ThemedText>
-          <ThemedText type="small" themeColor="primary" style={styles.logoSuper}>
-            AI
+          <ThemedText type="smallBold" themeColor="primary">
+            {percent}% Selesai
           </ThemedText>
         </View>
-
-        <View style={[styles.stepBadge, { backgroundColor: theme.backgroundSelected }]}>
-          <View style={[styles.dot, { backgroundColor: theme.primary }]} />
-          <ThemedText type="small" themeColor="primary" style={styles.stepBadgeText}>
-            STEP AKTIF
-          </ThemedText>
-        </View>
-      </View>
-
-      <ThemedText type="small" themeColor="textSecondary" style={styles.eyebrow}>
-        {eyebrow}
-      </ThemedText>
-
-      <View style={styles.progressRow}>
-        <ThemedText type="smallBold" themeColor="textSecondary">
-          {step} dari {totalSteps}
-        </ThemedText>
-        <ThemedText type="smallBold" themeColor="primary">
-          {percent}% Selesai
-        </ThemedText>
       </View>
 
       <View style={[styles.track, { backgroundColor: theme.border }]}>
@@ -95,7 +71,6 @@ const styles = StyleSheet.create({
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     gap: Spacing.two,
   },
   iconButton: {
@@ -106,55 +81,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  logoRow: {
+  progressRow: {
     flex: 1,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-  },
-  logoMark: {
-    width: 22,
-    height: 22,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoWord: {
-    fontSize: 13,
-    letterSpacing: 0.3,
-  },
-  logoSuper: {
-    fontSize: 9,
-    fontWeight: '700',
-    marginLeft: -2,
-    marginTop: -5,
-  },
-  eyebrow: {
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  stepBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  stepBadgeText: {
-    fontSize: 10,
-    letterSpacing: 0.4,
-  },
-  progressRow: {
-    flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: Spacing.two,
   },
   track: {
     height: 6,
@@ -167,8 +97,8 @@ const styles = StyleSheet.create({
   },
   title: {
     marginTop: Spacing.three,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 36,
+    lineHeight: 40,
   },
   description: {
     marginTop: 4,

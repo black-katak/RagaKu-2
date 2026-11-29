@@ -1,10 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useOnboarding, calculateBmi, bmiCategory, type Gender, type Goal } from '@/components/onboarding/onboarding-context';
+import { useOnboarding, type Gender, type Goal } from '@/components/onboarding/onboarding-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
@@ -15,6 +14,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { SliderTrack } from '@/components/ui/slider-track';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { bmiCategory, calculateBmi } from '@/lib/health';
 
 const GENDER_CARDS: { value: Gender; title: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'pria', title: 'Pria', icon: 'male' },
@@ -29,20 +29,14 @@ const OTHER_GENDERS: { value: Gender; label: string }[] = [
 const GOAL_OPTIONS: { value: Goal; title: string; subtitle: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { value: 'turun-berat', title: 'Turunkan berat badan', subtitle: 'Defisit kalori terukur', icon: 'flame' },
   { value: 'bentuk-otot', title: 'Naikkan massa otot', subtitle: 'Latihan beban dan rekomposisi', icon: 'barbell' },
-  { value: 'ketahanan', title: 'Naikkan berat badan', subtitle: 'Surplus kalori bersih', icon: 'trending-up' },
+  { value: 'naik-berat', title: 'Naikkan berat badan', subtitle: 'Surplus kalori bersih', icon: 'trending-up' },
 ];
 
 export default function BiometricStep() {
   const theme = useTheme();
   const { data, update, toggleInList } = useOnboarding();
 
-  // Figma shows a gender pre-selected (AKTIF badge) so CTA renders solid, not washed-out (finding #9)
-  useEffect(() => {
-    if (!data.gender) update({ gender: 'pria' });
-  }, [data.gender, update]);
-
   const bmi = calculateBmi(data.targetWeightKg, data.heightCm);
-
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea}>
@@ -50,7 +44,6 @@ export default function BiometricStep() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <OnboardingHeader
-            eyebrow="DATA DIRI"
             step={1}
             totalSteps={4}
             title="DATA DIRIMU"
@@ -70,13 +63,6 @@ export default function BiometricStep() {
                     style={styles.genderFlex}
                     onPress={() => update({ gender: option.value })}>
                     <Card selected={selected} style={styles.genderCard}>
-                      {selected ? (
-                        <View style={[styles.activeBadge, { backgroundColor: theme.primary }]}>
-                          <ThemedText type="small" style={styles.activeBadgeText}>
-                            AKTIF
-                          </ThemedText>
-                        </View>
-                      ) : null}
                       <Ionicons
                         name={option.icon}
                         size={28}
@@ -204,7 +190,7 @@ export default function BiometricStep() {
             <View style={[styles.bmiRow, { backgroundColor: theme.background }]}>
               <Ionicons name="checkmark-circle" size={16} color={theme.primary} />
               <ThemedText type="small" themeColor="textSecondary">
-                BMI di target ini: {bmi.toFixed(1)} ({bmiCategory(bmi)}, standar Asia-Pasifik).
+                BMI di target ini: {bmi.toFixed(1)} ({bmiCategory(bmi, 'asia_pacific')}, standar Asia-Pasifik).
                 Dihitung dari tinggi dan target berat di atas.
               </ThemedText>
             </View>
@@ -220,7 +206,6 @@ export default function BiometricStep() {
     </ThemedView>
   );
 }
-
 const styles = StyleSheet.create({
   container: { flex: 1 },
   // Jangan tambah alignItems: 'center' di sini -- baca catatan MaxContentWidth di constants/theme.ts.

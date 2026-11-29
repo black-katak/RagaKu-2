@@ -16,16 +16,10 @@ import { Segmented } from '@/components/ui/segmented';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-const ZONE_TO_INJURY: Record<BodyZone, Injury> = {
-  bahu: 'bahu',
-  punggung: 'punggung',
-  lutut: 'lutut',
-};
-
 const QUICK_CONDITIONS: { value: Injury; label: string }[] = [
-  { value: 'lutut', label: 'Pemulihan meniskus lutut' },
+  { value: 'lutut-kanan', label: 'Pemulihan meniskus lutut' },
   { value: 'punggung', label: 'Nyeri punggung bawah' },
-  { value: 'bahu', label: 'Bahu kaku' },
+  { value: 'bahu-kiri', label: 'Bahu kaku' },
   { value: 'tekanan-rendah', label: 'Tekanan darah rendah' },
   { value: 'tekanan-tinggi', label: 'Tekanan darah tinggi' },
   { value: 'asma', label: 'Asma' },
@@ -33,39 +27,45 @@ const QUICK_CONDITIONS: { value: Injury; label: string }[] = [
 ];
 
 const PROTECTION_NOTES: Partial<Record<Injury, string>> = {
-  lutut: 'Kecualikan Box Jumps & Deep Lunges, gunakan Glute Bridges & Straight Leg Isometric.',
+  'lutut-kanan': 'Kecualikan Box Jumps & Deep Lunges, gunakan Glute Bridges & Straight Leg Isometric.',
+  'lutut-kiri': 'Kecualikan Box Jumps & Deep Lunges, gunakan Glute Bridges & Straight Leg Isometric.',
   punggung: 'Kecualikan gerakan fleksi tulang belakang berlebih dan deadlift beban berat.',
-  bahu: 'Kecualikan overhead press berat dan gerakan rotasi ekstrem pada bahu.',
+  'bahu-kanan': 'Kecualikan overhead press berat dan gerakan rotasi ekstrem pada bahu.',
+  'bahu-kiri': 'Kecualikan overhead press berat dan gerakan rotasi ekstrem pada bahu.',
   'tekanan-tinggi':
     'Kecualikan posisi kepala lebih rendah dari jantung dalam waktu lama & latihan isometric berlebih.',
   'tekanan-rendah': 'Tambahkan transisi gerakan bertahap untuk menghindari pusing mendadak.',
   asma: 'Sesuaikan intensitas kardio dan sediakan jeda istirahat lebih panjang.',
 };
 
+const ZONE_LABEL: Record<BodyZone, string> = {
+  'bahu-kanan': 'Bahu kanan',
+  'bahu-kiri': 'Bahu kiri',
+  'lutut-kanan': 'Lutut kanan',
+  'lutut-kiri': 'Lutut kiri',
+  punggung: 'Punggung',
+};
+
 export default function HealthStep() {
   const theme = useTheme();
-  const { data, toggleInList } = useOnboarding();
+  const { data, update, toggleInList } = useOnboarding();
 
-  // Local-only UI state (finding #5/#6): data model is not extended, these never persist across nav.
   const [bodyView, setBodyView] = useState<'depan' | 'belakang'>('depan');
-  const [showNoteInput, setShowNoteInput] = useState(false);
-  const [noteDraft, setNoteDraft] = useState('');
-  const [savedNotes, setSavedNotes] = useState<string[]>([]);
+  const [noteDraft, setNoteDraft] = useState(data.otherConditionNote ?? '');
 
-  const toggleInjury = (value: Injury) => {
-    if (value === 'tidak-ada') {
-      toggleInList('injuries', 'tidak-ada');
-      return;
-    }
-    toggleInList('injuries', value);
-  };
-
-  const toggleZone = (zone: BodyZone) => toggleInjury(ZONE_TO_INJURY[zone]);
+  const toggleInjury = (value: Injury) => toggleInList('injuries', value);
+  const toggleZone = (zone: BodyZone) => toggleInjury(zone);
 
   const activeInjuries = data.injuries.filter((item) => item !== 'tidak-ada');
-  const activeZones = (Object.keys(ZONE_TO_INJURY) as BodyZone[]).filter((zone) =>
-    data.injuries.includes(ZONE_TO_INJURY[zone]),
-  );
+  const activeZones = activeInjuries.filter((item): item is BodyZone => item in ZONE_LABEL);
+  const lastSelectedZone = activeZones[activeZones.length - 1];
+
+  const hint =
+    activeZones.length === 0
+      ? bodyView === 'depan'
+        ? 'Ketuk area tubuh yang cedera. Sisi mengikuti tubuhmu, bukan layar.'
+        : 'Tampak belakang. Sisi mengikuti tubuhmu, bukan layar.'
+      : `${ZONE_LABEL[lastSelectedZone]} dipilih. Ketuk lagi untuk membatalkan.`;
 
   return (
     <ThemedView style={styles.container}>
@@ -74,7 +74,6 @@ export default function HealthStep() {
           contentContainerStyle={styles.scrollContent}
           showsVerticalScrollIndicator={false}>
           <OnboardingHeader
-            eyebrow="RIWAYAT KESEHATAN"
             step={2}
             totalSteps={4}
             title="AREA BERMASALAH"
@@ -91,21 +90,17 @@ export default function HealthStep() {
               onChange={setBodyView}
             />
 
-            <BodyDiagram activeZones={activeZones} onToggleZone={toggleZone} />
+            <BodyDiagram view={bodyView} activeZones={activeZones} onToggleZone={toggleZone} />
 
             <ThemedText type="small" themeColor="textSecondary" style={styles.scanHint}>
-              {bodyView === 'depan'
-                ? 'Bahu kiri dipilih. Sisi mengikuti tubuhmu, bukan layar. Ketuk lagi untuk membatalkan.'
-                : 'Tampak belakang. Sisi mengikuti tubuhmu, bukan layar. Pilih area punggung atau bahu.'}
+              {hint}
             </ThemedText>
           </Card>
 
           <Card style={styles.section}>
-            <View style={styles.rowBetween}>
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-                Kondisi cepat
-              </ThemedText>
-            </View>
+            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+              Kondisi cepat
+            </ThemedText>
             <View style={styles.chipRow}>
               {QUICK_CONDITIONS.map((condition) => (
                 <Chip
@@ -119,58 +114,24 @@ export default function HealthStep() {
           </Card>
 
           <Card style={styles.section}>
-            <View style={styles.rowBetween}>
-              <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-                Riwayat lain (opsional)
-              </ThemedText>
-              <ThemedText
-                type="smallBold"
-                themeColor="primary"
-                style={styles.addNoteLink}
-                onPress={() => setShowNoteInput((prev) => !prev)}>
-                + Tambah catatan
-              </ThemedText>
-            </View>
-
-            {showNoteInput ? (
-              <View style={styles.noteBlock}>
-                <TextInput
-                  value={noteDraft}
-                  onChangeText={setNoteDraft}
-                  placeholder="Tulis kondisi lain di sini"
-                  placeholderTextColor={theme.textMuted}
-                  multiline
-                  numberOfLines={3}
-                  style={[
-                    styles.noteInput,
-                    { borderColor: theme.border, color: theme.text, backgroundColor: theme.background },
-                  ]}
-                />
-                <PillButton
-                  label="Simpan"
-                  style={styles.saveButton}
-                  onPress={() => {
-                    if (!noteDraft.trim()) return;
-                    setSavedNotes((prev) => [...prev, noteDraft.trim()]);
-                    setNoteDraft('');
-                    setShowNoteInput(false);
-                  }}
-                />
-              </View>
-            ) : null}
-
-            {savedNotes.length > 0 ? (
-              <View style={styles.noteTagsBlock}>
-                <ThemedText type="small" themeColor="textMuted">
-                  Tag Aktif:
-                </ThemedText>
-                <View style={styles.chipRow}>
-                  {savedNotes.map((note, index) => (
-                    <Chip key={`${note}-${index}`} label={note} selected />
-                  ))}
-                </View>
-              </View>
-            ) : null}
+            <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
+              Riwayat lain (opsional)
+            </ThemedText>
+            <TextInput
+              value={noteDraft}
+              onChangeText={(text) => {
+                setNoteDraft(text);
+                update({ otherConditionNote: text });
+              }}
+              placeholder="Tulis kondisi lain di sini"
+              placeholderTextColor={theme.textMuted}
+              multiline
+              numberOfLines={3}
+              style={[
+                styles.noteInput,
+                { borderColor: theme.border, color: theme.text, backgroundColor: theme.background },
+              ]}
+            />
           </Card>
 
           {activeInjuries.length > 0 ? (

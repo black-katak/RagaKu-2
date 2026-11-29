@@ -4,15 +4,16 @@ import { useAuth } from '@/components/auth-context';
 import { useProfile } from '@/components/profile-context';
 import type { ActivityLevel, Goal as ProfileGoal } from '@/lib/health';
 import type { Profile } from '@/lib/model';
-
 export type Gender = 'pria' | 'wanita' | 'non-biner' | 'rahasia';
 
 export type Injury =
   | 'tekanan-rendah'
   | 'tekanan-tinggi'
-  | 'lutut'
+  | 'lutut-kanan'
+  | 'lutut-kiri'
   | 'punggung'
-  | 'bahu'
+  | 'bahu-kanan'
+  | 'bahu-kiri'
   | 'asma'
   | 'tidak-ada';
 
@@ -22,7 +23,11 @@ export type Equipment =
   | 'resistance-band'
   | 'pull-up-bar'
   | 'kettlebell'
-  | 'barbell';
+  | 'matras'
+  | 'barbell'
+  | 'bench'
+  | 'cable-machine'
+  | 'cardio-machine';
 
 export type Activity =
   | 'hiit'
@@ -41,7 +46,7 @@ export type Activity =
 export type Goal =
   | 'turun-berat'
   | 'bentuk-otot'
-  | 'ketahanan'
+  | 'naik-berat'
   | 'kelenturan'
   | 'rehabilitasi';
 
@@ -55,8 +60,10 @@ export interface OnboardingData {
   targetWeightKg: number;
   goals: Goal[];
   injuries: Injury[];
+  otherConditionNote: string;
   gymMembership: boolean;
   equipment: Equipment[];
+  otherEquipmentNote: string;
   activities: Activity[];
   daysPerWeek: number;
   sessionDuration: SessionDuration;
@@ -70,8 +77,10 @@ const defaultData: OnboardingData = {
   targetWeightKg: 68,
   goals: ['bentuk-otot'],
   injuries: [],
+  otherConditionNote: '',
   gymMembership: false,
   equipment: ['bodyweight'],
+  otherEquipmentNote: '',
   activities: [],
   daysPerWeek: 3,
   sessionDuration: 30,
@@ -89,6 +98,7 @@ export function toProfilePatch(data: OnboardingData): Partial<Profile> {
   let goal: ProfileGoal = 'maintain';
   if (data.goals.includes('turun-berat')) goal = 'lose';
   else if (data.goals.includes('bentuk-otot')) goal = 'gain';
+  else if (data.goals.includes('naik-berat')) goal = 'gain';
 
   let activityLevel: ActivityLevel = 'light';
   if (data.daysPerWeek <= 1) activityLevel = 'sedentary';
@@ -171,21 +181,4 @@ export function useOnboarding() {
   const ctx = useContext(OnboardingContext);
   if (!ctx) throw new Error('useOnboarding must be used within OnboardingProvider');
   return ctx;
-}
-
-export function calculateBmi(weightKg: number, heightCm: number) {
-  const heightM = heightCm / 100;
-  return weightKg / (heightM * heightM);
-}
-
-export function bmiCategory(bmi: number) {
-  if (bmi < 18.5) return 'Underweight';
-  if (bmi < 25) return 'Normal';
-  if (bmi < 30) return 'Overweight';
-  return 'Rasio Otot-Tinggi';
-}
-
-export function estimateBmr(data: OnboardingData) {
-  const genderOffset = data.gender === 'wanita' ? -161 : 5;
-  return Math.round(10 * data.weightKg + 6.25 * data.heightCm - 5 * data.age + genderOffset);
 }
