@@ -109,6 +109,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.two,
   },
   circleButton: {
     width: 44,
@@ -117,6 +118,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   circlePressed: {
     opacity: 0.6,
@@ -124,13 +126,16 @@ const styles = StyleSheet.create({
   valueBlock: {
     flexDirection: 'row',
     alignItems: 'baseline',
+    justifyContent: 'center',
     gap: 4,
+    flexShrink: 1,
+    minWidth: 0,
   },
   value: {
     fontFamily: FontFamily.headingExtraBold,
     fontSize: 40,
     lineHeight: 44,
-    minWidth: 72,
+    width: 72,
     padding: 0,
   },
   unit: {
