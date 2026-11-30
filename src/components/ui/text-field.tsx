@@ -89,17 +89,17 @@ const styles = StyleSheet.create({
   fieldRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    height: 56,
+    minHeight: 56,
     borderRadius: 16,
     borderWidth: 1.5,
     paddingHorizontal: 16,
+    paddingVertical: 10,
     gap: 12,
   },
   input: {
     flex: 1,
     fontSize: 16,
     fontWeight: '500',
-    height: '100%',
   },
   error: {
     marginLeft: 4,

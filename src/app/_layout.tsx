@@ -27,18 +27,20 @@ SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const [barlowLoaded] = useBarlowFonts({
+  const [barlowLoaded, barlowError] = useBarlowFonts({
     BarlowCondensed_600SemiBold,
     BarlowCondensed_700Bold,
     BarlowCondensed_800ExtraBold,
   });
-  const [jakartaLoaded] = useJakartaFonts({
+  const [jakartaLoaded, jakartaError] = useJakartaFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
   });
-  const fontsLoaded = barlowLoaded && jakartaLoaded;
+  // Kalau font gagal dimuat (jaringan putus dsb.), jangan macet di splash
+  // screen selamanya -- lanjutkan render dengan font sistem sebagai fallback.
+  const fontsLoaded = (barlowLoaded || !!barlowError) && (jakartaLoaded || !!jakartaError);
 
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync();
@@ -68,9 +70,6 @@ export default function RootLayout() {
  * ia selalu tersedia sebagai fallback yang dituju navigator saat sebuah grup berubah
  * guard-nya jadi false (lihat StackRouter.getStateForRouteNamesChange), lalu `index`
  * sendiri memutuskan <Redirect> yang benar (src/app/index.tsx).
- *
- * `active-session.tsx` sengaja TIDAK didaftarkan di grup mana pun (tech debt
- * yang sudah ada, bukan bagian perubahan ini).
  *
  * PENTING: <Stack> baru dipasang setelah `ready` (sesi selesai dimuat). Memasang Stack
  * lebih awal dengan semua guard bernilai false (karena `ready` masih false) membuat
@@ -115,6 +114,7 @@ function RootNavigator() {
       <Stack.Protected guard={signedIn && completed}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="measurement" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="active-session" options={{ presentation: 'fullScreenModal' }} />
       </Stack.Protected>
     </Stack>
   );

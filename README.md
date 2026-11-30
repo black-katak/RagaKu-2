@@ -201,7 +201,7 @@ upload file (`multipart/form-data`) di endpoint estimasi.
 
 ```env
 GEMINI_API_KEY=isi_kunci_gemini_kamu_di_sini
-GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_MODEL=gemini-3.8-flash
 GEMINI_FALLBACK_MODEL=gemini-3.5-flash-lite
 ```
 

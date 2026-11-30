@@ -59,11 +59,12 @@ export function PillButton({
 
 const styles = StyleSheet.create({
   base: {
-    height: 56,
+    minHeight: 56,
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 24,
+    paddingVertical: 12,
   },
   pressed: {
     opacity: 0.85,
