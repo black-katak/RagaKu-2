@@ -44,7 +44,14 @@ export default function MeasurementScreen() {
       setPhase(permission?.granted ? 'capture' : 'consent');
       if (e instanceof ApiError) {
         if (e.status === 0) setError('Tidak dapat terhubung ke server pengukuran.');
-        else if (e.status === 503) setError('Layanan pengukuran belum aktif di server.');
+        // 503 is either "Gemini busy" or "API key not configured". The backend's busy
+        // message is already in Indonesian, so show it; the key error is English, so translate it.
+        else if (e.status === 503)
+          setError(
+            /not configured/i.test(e.message)
+              ? 'Layanan pengukuran belum aktif di server.'
+              : e.message,
+          );
         else if (e.status === 504) setError('Proses melebihi batas waktu. Coba foto lagi.');
         else setError(e.message);
       } else {

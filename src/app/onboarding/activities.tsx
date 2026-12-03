@@ -67,22 +67,25 @@ export default function ActivitiesStep() {
   );
 
   /**
-   * Final onboarding submit: persist the collected profile to
-   * `users/{MOCK_USER_ID}` BEFORE entering the main tab layout. A write
-   * failure keeps the user on this screen with a visible error rather than
-   * silently dropping their answers.
+   * Final onboarding submit. The answers are saved on the device by `complete()`,
+   * which is what lets the user into the app. The Firestore copy at
+   * `users/{MOCK_USER_ID}` is a best-effort backup: it is started but not awaited,
+   * because a denied write (Security Rules) or no connection must not keep the user
+   * stuck on this screen, and an offline Firestore write may not settle for a long time.
    */
   const handleSubmit = async () => {
     setSaving(true);
     setSaveError(undefined);
+    saveUserProfile(
+      MOCK_USER_ID,
+      toUserProfileInput(data, {
+        displayName: session?.name,
+        email: session?.email,
+      }),
+    ).catch((error: unknown) => {
+      console.warn('Profil belum tersimpan ke Firestore:', error);
+    });
     try {
-      await saveUserProfile(
-        MOCK_USER_ID,
-        toUserProfileInput(data, {
-          displayName: session?.name,
-          email: session?.email,
-        }),
-      );
       // `complete()` persists the same answers into the local Profile
       // context and flips `completed` in AuthProvider; that in turn moves
       // Stack.Protected's guard in _layout.tsx to the signed-in+completed

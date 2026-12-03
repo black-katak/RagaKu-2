@@ -211,6 +211,14 @@ export default function RencanaScreen() {
           hipCm: latestMeasurement.hipCm ?? null,
         });
       }
+      // The US Navy formula needs a real neck size; photo scans never have one, and
+      // computing it with 0 roughly doubles the result. Values outside the backend's
+      // accepted range (2-70 %) would make the whole plan request fail with a 422.
+      const bodyFat = indicators?.bodyFatPercent ?? null;
+      const bodyFatPercent =
+        latestMeasurement?.neckCm && bodyFat != null && bodyFat >= 2 && bodyFat <= 70
+          ? bodyFat
+          : null;
 
       const planMeasurements = latestMeasurement
         ? {
@@ -220,7 +228,7 @@ export default function RencanaScreen() {
             shoulder_width_cm: latestMeasurement.shoulderWidthCm ?? null,
             arm_length_cm: latestMeasurement.armLengthCm ?? null,
             neck_cm: latestMeasurement.neckCm ?? null,
-            body_fat_percent: indicators?.bodyFatPercent ?? null,
+            body_fat_percent: bodyFatPercent,
             whtr: indicators?.whtr ?? null,
             whr: indicators?.whr ?? null,
             source: latestMeasurement.source ?? 'photo',
