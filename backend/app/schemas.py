@@ -10,7 +10,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 # --------------------------------------------------------------------------- #
@@ -58,12 +58,43 @@ class Profile(BaseModel):
     weight_kg: float = Field(..., ge=30, le=250)
     activity_level: ActivityLevel = ActivityLevel.light
     goal: Goal = Goal.maintain
-    diet_notes: Optional[str] = Field(default=None, max_length=200)
+    diet_notes: Optional[str] = Field(default=None)
 
     @field_validator("diet_notes")
     @classmethod
     def _strip_notes(cls, v: Optional[str]) -> Optional[str]:
-        return v.strip() if v else v
+        if not v:
+            return v
+        v = v.strip()
+        # Truncate gracefully instead of hard-rejecting, in case the client
+        # sends a note that's slightly over the limit due to a UI bug.
+        return v[:200] if len(v) > 200 else v
+
+    @model_validator(mode="before")
+    @classmethod
+    def _clamp_to_defaults(cls, data: object) -> object:
+        """Clamp out-of-range numeric fields to safe defaults instead of hard-rejecting.
+
+        Prevents 422s caused by stale/corrupt profile data persisted on-device
+        (e.g. age=0, height_cm=NaN, or values saved before validation was added).
+        """
+        if not isinstance(data, dict):
+            return data
+        d = dict(data)
+
+        age = d.get("age")
+        if not isinstance(age, (int, float)) or not (18 <= age <= 80):
+            d["age"] = max(18, min(80, int(age))) if isinstance(age, (int, float)) and age == age else 27
+
+        h = d.get("height_cm")
+        if not isinstance(h, (int, float)) or not (120 <= h <= 220):
+            d["height_cm"] = max(120.0, min(220.0, float(h))) if isinstance(h, (int, float)) and h == h else 170.0
+
+        w = d.get("weight_kg")
+        if not isinstance(w, (int, float)) or not (30 <= w <= 250):
+            d["weight_kg"] = max(30.0, min(250.0, float(w))) if isinstance(w, (int, float)) and w == w else 70.0
+
+        return d
 
 
 class HealthScreening(BaseModel):
@@ -153,6 +184,39 @@ class MeasurementInput(BaseModel):
     whr: Optional[float] = Field(default=None, ge=0.3, le=2.0, description="Waist-to-hip ratio.")
     source: Optional[str] = Field(default=None, description="Sumber: 'photo' (Gemini scan) atau 'manual'.")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_out_of_range(cls, data: object) -> object:
+        """Drop out-of-range optional measurements instead of hard-rejecting.
+
+        Body scans (Gemini) and manual entry persisted on-device can produce
+        partial or implausible values (e.g. neck_cm=0 when a scan omits the
+        neck). Rejecting the whole PlanRequest with a 422 would block plan
+        generation entirely; dropping the bad field lets the plan proceed
+        with whatever valid measurements remain. Mirrors Profile clamping.
+        """
+        if not isinstance(data, dict):
+            return data
+        bounds = {
+            "waist_cm": (30.0, 250.0),
+            "hip_cm": (40.0, 250.0),
+            "chest_cm": (40.0, 250.0),
+            "shoulder_width_cm": (20.0, 100.0),
+            "arm_length_cm": (30.0, 120.0),
+            "neck_cm": (20.0, 80.0),
+            "body_fat_percent": (2.0, 70.0),
+            "whtr": (0.2, 1.5),
+            "whr": (0.3, 2.0),
+        }
+        d = dict(data)
+        for key, (lo, hi) in bounds.items():
+            v = d.get(key)
+            if v is None:
+                continue
+            if not isinstance(v, (int, float)) or v != v or not (lo <= v <= hi):
+                d[key] = None
+        return d
+
 
 class FitnessPreferences(BaseModel):
     """Parameter preferensi dan batasan olahraga yang diinput user."""
@@ -165,6 +229,26 @@ class FitnessPreferences(BaseModel):
     days_per_week: Optional[int] = Field(default=None, ge=1, le=7)
     session_duration_min: Optional[int] = Field(default=None, ge=10, le=180)
     gym_membership: Optional[bool] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_out_of_range(cls, data: object) -> object:
+        """Drop out-of-range optional numeric prefs instead of hard-rejecting."""
+        if not isinstance(data, dict):
+            return data
+        bounds = {
+            "target_weight_kg": (30.0, 250.0),
+            "days_per_week": (1, 7),
+            "session_duration_min": (10, 180),
+        }
+        d = dict(data)
+        for key, (lo, hi) in bounds.items():
+            v = d.get(key)
+            if v is None:
+                continue
+            if not isinstance(v, (int, float)) or v != v or not (lo <= v <= hi):
+                d[key] = None
+        return d
 
 
 class PlanRequest(BaseModel):

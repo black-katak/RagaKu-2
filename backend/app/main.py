@@ -11,9 +11,14 @@ Endpoints:
 """
 from __future__ import annotations
 
-from fastapi import Depends, FastAPI, File, Form, UploadFile
+import logging
+
+from fastapi import Depends, FastAPI, File, Form, Request, UploadFile
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("ragaku.validation")
 
 from app import __version__
 from app.config import Settings, get_settings
@@ -33,6 +38,27 @@ from app.schemas import (
 from app.services import ai_chat, ai_plan, gemini_estimator, health
 
 app = FastAPI(title="RagaKu API", version=__version__)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Log the full validation detail so 422s are easy to diagnose."""
+    body = None
+    try:
+        body = await request.json()
+    except Exception:
+        pass
+    logger.warning(
+        "422 Unprocessable Content on %s %s\nErrors: %s\nBody: %s",
+        request.method,
+        request.url.path,
+        exc.errors(),
+        body,
+    )
+    return JSONResponse(
+        status_code=422,
+        content={"detail": exc.errors(), "body": body},
+    )
 
 
 def _configure_cors(application: FastAPI, settings: Settings) -> None:

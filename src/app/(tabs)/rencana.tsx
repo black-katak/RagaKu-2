@@ -166,6 +166,8 @@ export default function RencanaScreen() {
   const [composerText, setComposerText] = useState('');
 
   const initializedRef = useRef(false);
+  // Use timestamp + per-render tiebreaker so IDs stay unique across Fast
+  // Refresh cycles (idCounter alone resets to 0 while useState survives).
   const idCounter = useRef(0);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const screeningY = useRef(0);
@@ -173,7 +175,7 @@ export default function RencanaScreen() {
 
   const blocked = screeningBlocked(screening);
 
-  const nextId = () => `m-${idCounter.current++}`;
+  const nextId = () => `m-${Date.now()}-${idCounter.current++}`;
 
   // Assistant speaks first: intro line, then the screening card.
   // Restore previous chat history from simple JSON storage if available.
@@ -184,8 +186,18 @@ export default function RencanaScreen() {
     (async () => {
       const savedHistory = await storage.getChatHistory<ChatMessage>();
       if (savedHistory && savedHistory.length > 0) {
-        setMessages(savedHistory);
-        const hasUserMsg = savedHistory.some((m) => m.role === 'user');
+        // Heal history saved by older builds that used a non-unique `m-<n>`
+        // id scheme, which triggers React duplicate-key warnings on render.
+        const seen = new Set<string>();
+        const healed = savedHistory.map((m) => {
+          if (!m.id || seen.has(m.id)) {
+            return { ...m, id: nextId() };
+          }
+          seen.add(m.id);
+          return m;
+        });
+        setMessages(healed);
+        const hasUserMsg = healed.some((m) => m.role === 'user');
         if (hasUserMsg) {
           setScreeningConfirmed(true);
         }
@@ -226,6 +238,11 @@ export default function RencanaScreen() {
   };
 
   const generate = async (customPreference?: string) => {
+    // Guard: when wired directly to a Pressable's `onPress`, this is called with
+    // a press event, not a string. Forwarding that event into the request body
+    // makes JSON.stringify throw on its circular `window` reference. Only honor
+    // an actual string preference.
+    const preference = typeof customPreference === 'string' ? customPreference : undefined;
     if (isGenerating) return;
     setIsGenerating(true);
     const loadingId = nextId();
@@ -278,7 +295,7 @@ export default function RencanaScreen() {
         measurements: planMeasurements,
         fitnessPreferences,
         chatNote: profile.chatNote ?? null,
-        preferences: customPreference || null,
+        preferences: preference || null,
       });
 
       // Show the plan first — persistence must never gate the UI.
@@ -730,6 +747,9 @@ function MessageBubble({
       </View>
     );
   }
+
+  // Safeguard: unknown kind (e.g. stale persisted data) — render nothing instead of crashing.
+  if (message.kind !== 'error_retry') return null;
 
   // error_retry
   const copy =
