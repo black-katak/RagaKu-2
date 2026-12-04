@@ -8,7 +8,7 @@ import { PlanView } from '@/components/plan-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { PillButton } from '@/components/ui/pill-button';
-import { BottomTabInset, FontFamily, MaxContentWidth, Spacing } from '@/constants/theme';
+import { FontFamily, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PlanResponse } from '@/lib/api';
 import { storage } from '@/lib/storage';
@@ -26,7 +26,7 @@ export default function RencanaHariIniScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.safeArea}>
         <View style={styles.header}>
           <Pressable
             accessibilityRole="button"
@@ -39,7 +39,7 @@ export default function RencanaHariIniScreen() {
         </View>
 
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: BottomTabInset + Spacing.six }]}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: Spacing.six }]}
           showsVerticalScrollIndicator={false}>
           {plan === undefined ? null : plan === null ? (
             <View style={styles.emptyState}>
