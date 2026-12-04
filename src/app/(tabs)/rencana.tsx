@@ -22,7 +22,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { PillButton } from '@/components/ui/pill-button';
-import { BottomTabInset, FontFamily, Spacing } from '@/constants/theme';
+import { FontFamily, Spacing } from '@/constants/theme';
 import { MOCK_USER_ID } from '@/constants/mockUser';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, api, type ChatMessageItem, type PlanResponse } from '@/lib/api';
@@ -568,7 +568,7 @@ export default function RencanaScreen() {
   );
 
   const bottomBlock = (
-    <View style={[styles.bottomBlock, { paddingBottom: BottomTabInset, backgroundColor: theme.background }]}>
+    <View style={[styles.bottomBlock, { paddingBottom: Spacing.two, backgroundColor: theme.background }]}>
       {quickChips}
       <Disclaimer text={DISCLAIMER_TEXT} />
       {composer}
@@ -606,7 +606,7 @@ export default function RencanaScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <ScrollView
           ref={scrollRef}
           style={styles.scrollView}
