@@ -42,6 +42,9 @@ __pycache__/
 *.pyc
 .venv/
 
+# backend runtime data (chat history etc.) — personal data, not source
+backend/data/
+
 # typescript
 *.tsbuildinfo
 
