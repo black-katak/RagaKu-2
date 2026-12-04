@@ -115,6 +115,7 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="measurement" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="active-session" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="rencana-hari-ini" options={{ presentation: 'fullScreenModal' }} />
       </Stack.Protected>
     </Stack>
   );

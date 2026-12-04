@@ -6,6 +6,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { HealthScreening, MeasurementRecord, Profile, ProgressEntry } from './model';
+import type { PlanResponse } from './api';
 
 const KEYS = {
   profile: 'ragaku.profile',
@@ -14,6 +15,7 @@ const KEYS = {
   progress: 'ragaku.progress',
   chat: 'ragaku.chat_history',
   chatNote: 'ragaku.chat_note',
+  latestPlan: 'ragaku.latest_plan',
 } as const;
 
 async function readJson<T>(key: string): Promise<T | null> {
@@ -88,6 +90,14 @@ export const storage = {
   },
   async setChatNote(note: string): Promise<void> {
     await writeJson(KEYS.chatNote, note);
+  },
+
+  // Rencana hari ini (ringkasan terbaru, agar bisa dilihat tanpa scroll chat) ----
+  async getLatestPlan(): Promise<PlanResponse | null> {
+    return readJson<PlanResponse>(KEYS.latestPlan);
+  },
+  async setLatestPlan(plan: PlanResponse): Promise<void> {
+    await writeJson(KEYS.latestPlan, plan);
   },
 
   // Delete everything (PRD section 7) --------------------------------------

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useMemo } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -22,6 +22,8 @@ import { PillButton } from '@/components/ui/pill-button';
 import { Segmented } from '@/components/ui/segmented';
 import { BottomTabInset, FontFamily, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { PlanResponse } from '@/lib/api';
+import { storage } from '@/lib/storage';
 import {
   bmiCategory,
   calculateBmi,
@@ -68,6 +70,13 @@ export default function BerandaScreen() {
   const { profile, updateProfile } = useProfile();
   const { width } = useWindowDimensions();
   const isWideWeb = Platform.OS === 'web' && width >= WEB_WIDE_BREAKPOINT;
+  const [latestPlan, setLatestPlan] = useState<PlanResponse | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      void storage.getLatestPlan().then(setLatestPlan);
+    }, []),
+  );
 
   const bmi = useMemo(
     () => calculateBmi(profile.weightKg, profile.heightCm),
@@ -228,7 +237,11 @@ export default function BerandaScreen() {
         </ThemedText>
       </Card>
 
-      <PillButton label="Buat rencana hari ini" onPress={() => router.push('/rencana')} />
+      {latestPlan ? (
+        <PillButton label="Lihat rencana hari ini" onPress={() => router.push('/rencana-hari-ini')} />
+      ) : (
+        <PillButton label="Buat rencana hari ini" onPress={() => router.push('/rencana')} />
+      )}
     </>
   );
 

@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Disclaimer } from '@/components/disclaimer';
 import { useAuth } from '@/components/auth-context';
 import { useProfile } from '@/components/profile-context';
+import { PlanView } from '@/components/plan-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
@@ -50,12 +51,6 @@ const AI_FAILED_TEXT =
   'Rencana hari ini belum bisa dibuat. Coba lagi sebentar, atau susun latihan sendiri lewat tab Progres.';
 const DISCLAIMER_TEXT =
   'Rencana dibuat AI dari target kalori yang dihitung aplikasi. Bukan saran medis atau gizi profesional.';
-
-const INTENSITY_COLOR: Record<string, 'primary' | 'accent' | 'warning'> = {
-  ringan: 'accent',
-  sedang: 'primary',
-  tinggi: 'warning',
-};
 
 type ScreeningKey = keyof HealthScreening;
 
@@ -185,6 +180,8 @@ export default function RencanaScreen() {
 
     (async () => {
       const savedHistory = await storage.getChatHistory<ChatMessage>();
+      const savedPlan = await storage.getLatestPlan();
+      if (savedPlan) setPlan(savedPlan);
       if (savedHistory && savedHistory.length > 0) {
         // Heal history saved by older builds that used a non-unique `m-<n>`
         // id scheme, which triggers React duplicate-key warnings on render.
@@ -300,6 +297,7 @@ export default function RencanaScreen() {
 
       // Show the plan first — persistence must never gate the UI.
       setPlan(result);
+      void storage.setLatestPlan(result);
       const summaryId = nextId();
       const paramsId = nextId();
       const cardId = nextId();
@@ -540,6 +538,7 @@ export default function RencanaScreen() {
 
   const quickChips = (
     <View style={styles.chipRow}>
+      {plan ? <Chip label="Lihat rencana hari ini" onPress={() => router.push('/rencana-hari-ini')} /> : null}
       <Chip label="Susun latihan" onPress={() => handleQuickAction('exercises')} />
       <Chip label="Susun menu makan" onPress={() => handleQuickAction('meals')} />
       <Chip label="Catat berat hari ini" onPress={() => router.push('/progress')} />
@@ -563,7 +562,7 @@ export default function RencanaScreen() {
         accessibilityLabel="Kirim pesan"
         onPress={handleSend}
         style={({ pressed }) => [styles.sendButton, { backgroundColor: theme.primary }, pressed && styles.pressed]}>
-        <Ionicons name="paper-plane" size={18} color="#FFFFFF" />
+        <Ionicons name="paper-plane" size={16} color="#FFFFFF" />
       </Pressable>
     </View>
   );
@@ -571,8 +570,8 @@ export default function RencanaScreen() {
   const bottomBlock = (
     <View style={[styles.bottomBlock, { paddingBottom: BottomTabInset, backgroundColor: theme.background }]}>
       {quickChips}
-      {composer}
       <Disclaimer text={DISCLAIMER_TEXT} />
+      {composer}
     </View>
   );
 
@@ -808,106 +807,6 @@ function ScreeningCard({
   );
 }
 
-function PlanView({ plan }: { plan: PlanResponse }) {
-  const theme = useTheme();
-  return (
-    <>
-      <Card style={styles.section}>
-        <View style={styles.rowBetween}>
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-            TARGET HARI INI
-          </ThemedText>
-          {plan.cached ? (
-            <View style={[styles.cachedBadge, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor="primary">
-                dari cache
-              </ThemedText>
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.targetRow}>
-          <ThemedText type="smallBold" style={styles.targetValue}>
-            {plan.target_calories} <ThemedText type="small" themeColor="textSecondary">kkal</ThemedText>
-          </ThemedText>
-          <ThemedText type="smallBold" style={styles.targetValue}>
-            {plan.protein_g} <ThemedText type="small" themeColor="textSecondary">g protein</ThemedText>
-          </ThemedText>
-        </View>
-        <ThemedText type="small" themeColor="textSecondary">
-          {plan.plan.summary}
-        </ThemedText>
-      </Card>
-
-      {/* Exercises */}
-      <Card style={styles.section}>
-        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-          OLAHRAGA
-        </ThemedText>
-        {plan.plan.exercises.map((ex, i) => (
-          <View key={`${ex.name}-${i}`} style={[styles.exerciseRow, { borderColor: theme.border }]}>
-            <View style={[styles.exIndex, { backgroundColor: theme.background }]}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                {String(i + 1).padStart(2, '0')}
-              </ThemedText>
-            </View>
-            <View style={styles.exText}>
-              <ThemedText type="smallBold">{ex.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {ex.type} · {ex.duration_min} menit
-              </ThemedText>
-            </View>
-            <View style={[styles.intensityBadge, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor={INTENSITY_COLOR[ex.intensity] ?? 'primary'}>
-                {ex.intensity}
-              </ThemedText>
-            </View>
-          </View>
-        ))}
-      </Card>
-
-      {/* Meals */}
-      <Card style={styles.section}>
-        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-          MENU MAKAN
-        </ThemedText>
-        {plan.plan.meals.map((slot, si) => (
-          <View key={`${slot.slot}-${si}`} style={styles.mealSlot}>
-            <ThemedText type="smallBold" themeColor="primary">
-              {slot.slot}
-            </ThemedText>
-            {slot.items.map((item, ii) => (
-              <View key={`${item.name}-${ii}`} style={styles.mealItemRow}>
-                <ThemedText type="small" style={styles.mealName}>
-                  {item.name}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {item.calories} kkal · {item.protein_g} g
-                </ThemedText>
-              </View>
-            ))}
-          </View>
-        ))}
-      </Card>
-
-      {plan.plan.tips.length > 0 ? (
-        <Card style={styles.section}>
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-            TIPS
-          </ThemedText>
-          {plan.plan.tips.map((tip, i) => (
-            <View key={i} style={styles.tipRow}>
-              <Ionicons name="bulb-outline" size={16} color={theme.primary} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.tipText}>
-                {tip}
-              </ThemedText>
-            </View>
-          ))}
-        </Card>
-      ) : null}
-    </>
-  );
-}
-
 function Checkbox({
   label,
   checked,
@@ -946,6 +845,8 @@ const styles = StyleSheet.create({
   scrollView: { flex: 1, width: '100%' },
   scrollContent: {
     width: '100%',
+    flexGrow: 1,
+    justifyContent: 'flex-end',
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,
     gap: Spacing.three,
@@ -973,20 +874,8 @@ const styles = StyleSheet.create({
   stateHeading: { fontSize: 16 },
   stateButton: { marginTop: Spacing.two, alignSelf: 'flex-start' },
 
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44, paddingVertical: 6 },
-  checkbox: { width: 24, height: 24, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  cachedBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  targetRow: { flexDirection: 'row', gap: Spacing.four },
-  targetValue: { fontFamily: FontFamily.headingBold, fontSize: 24 },
-  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderTopWidth: 1, paddingTop: Spacing.two },
-  exIndex: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  exText: { flex: 1, gap: 2 },
-  intensityBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  mealSlot: { gap: 4 },
-  mealItemRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
-  mealName: { flex: 1 },
-  tipRow: { flexDirection: 'row', gap: 8 },
-  tipText: { flex: 1 },
+  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44, paddingVertical: 10 },
+  checkbox: { width: 22, height: 22, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
 
   // Bottom-fixed block: quick chips + composer + disclaimer, sibling of the
   // scrolling chat (not absolute-positioned, so it never overlaps content).
