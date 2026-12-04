@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Disclaimer } from '@/components/disclaimer';
+import { useAuth } from '@/components/auth-context';
 import { useProfile } from '@/components/profile-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -23,7 +24,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { BottomTabInset, FontFamily, Spacing } from '@/constants/theme';
 import { MOCK_USER_ID } from '@/constants/mockUser';
 import { useTheme } from '@/hooks/use-theme';
-import { ApiError, api, type PlanResponse } from '@/lib/api';
+import { ApiError, api, type ChatMessageItem, type PlanResponse } from '@/lib/api';
 import { buildIndicators } from '@/lib/health';
 import { toPlanInputs, type WireCalorieTargets } from '@/lib/mappers';
 import { screeningBlocked, type HealthScreening, type MeasurementRecord, type Profile } from '@/lib/model';
@@ -77,7 +78,8 @@ type ChatMessage =
   | { id: string; role: 'assistant'; kind: 'plan_card'; plan: PlanResponse }
   | { id: string; role: 'assistant'; kind: 'error_retry'; errorKind: ErrorKind; body: string }
   | { id: string; role: 'assistant'; kind: 'screening_blocked'; text: string }
-  | { id: string; role: 'assistant'; kind: 'offer_generate'; text: string };
+  | { id: string; role: 'assistant'; kind: 'offer_generate'; text: string }
+  | { id: string; role: 'assistant'; kind: 'note_card'; note: string };
 
 /** "1843" -> "1.843" (id-ID thousands dot), without relying on Intl/full-icu. */
 function formatThousands(n: number): string {
@@ -124,6 +126,9 @@ function buildPlanAppliedParamsText(
   if (profile.dietNotes) {
     parts.push(`Pola Makan / Catatan: ${profile.dietNotes}`);
   }
+  if (profile.chatNote) {
+    parts.push(`Catatan dari Chat LLM: "${profile.chatNote}"`);
+  }
   return parts.length > 0
     ? `Parameter yang diterapkan pada rencana:\n• ${parts.join('\n• ')}`
     : '';
@@ -149,7 +154,8 @@ function routeFreeText(text: string): string {
 
 export default function RencanaScreen() {
   const theme = useTheme();
-  const { profile, screening, updateScreening } = useProfile();
+  const { session } = useAuth();
+  const { profile, screening, updateScreening, updateProfile } = useProfile();
   const { width } = useWindowDimensions();
   const isWideWeb = Platform.OS === 'web' && width >= WEB_WIDE_BREAKPOINT;
 
@@ -160,6 +166,8 @@ export default function RencanaScreen() {
   const [composerText, setComposerText] = useState('');
 
   const initializedRef = useRef(false);
+  // Use timestamp + per-render tiebreaker so IDs stay unique across Fast
+  // Refresh cycles (idCounter alone resets to 0 while useState survives).
   const idCounter = useRef(0);
   const scrollRef = useRef<React.ElementRef<typeof ScrollView>>(null);
   const screeningY = useRef(0);
@@ -167,17 +175,47 @@ export default function RencanaScreen() {
 
   const blocked = screeningBlocked(screening);
 
-  const nextId = () => `m-${idCounter.current++}`;
+  const nextId = () => `m-${Date.now()}-${idCounter.current++}`;
 
-  // Assistant speaks first: intro line, then the screening card
+  // Assistant speaks first: intro line, then the screening card.
+  // Restore previous chat history from simple JSON storage if available.
   useEffect(() => {
     if (initializedRef.current) return;
     initializedRef.current = true;
-    setMessages([
-      { id: nextId(), role: 'assistant', kind: 'text', text: INTRO_TEXT },
-      { id: nextId(), role: 'assistant', kind: 'screening_card' },
-    ]);
+
+    (async () => {
+      const savedHistory = await storage.getChatHistory<ChatMessage>();
+      if (savedHistory && savedHistory.length > 0) {
+        // Heal history saved by older builds that used a non-unique `m-<n>`
+        // id scheme, which triggers React duplicate-key warnings on render.
+        const seen = new Set<string>();
+        const healed = savedHistory.map((m) => {
+          if (!m.id || seen.has(m.id)) {
+            return { ...m, id: nextId() };
+          }
+          seen.add(m.id);
+          return m;
+        });
+        setMessages(healed);
+        const hasUserMsg = healed.some((m) => m.role === 'user');
+        if (hasUserMsg) {
+          setScreeningConfirmed(true);
+        }
+      } else {
+        setMessages([
+          { id: nextId(), role: 'assistant', kind: 'text', text: INTRO_TEXT },
+          { id: nextId(), role: 'assistant', kind: 'screening_card' },
+        ]);
+      }
+    })();
   }, []);
+
+  // Simpan riwayat chat ke JSON sederhana setiap kali ada pembaruan pesan
+  useEffect(() => {
+    if (!initializedRef.current || messages.length === 0) return;
+    const persistable = messages.filter((m) => m.kind !== 'loading');
+    void storage.saveChatHistory(persistable);
+  }, [messages]);
 
   useEffect(() => {
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
@@ -191,7 +229,20 @@ export default function RencanaScreen() {
     scrollRef.current?.scrollTo({ y: Math.max(planY.current - 16, 0), animated: true });
   };
 
+  const handleClearHistory = async () => {
+    await storage.clearChatHistory();
+    setMessages([
+      { id: nextId(), role: 'assistant', kind: 'text', text: INTRO_TEXT },
+      { id: nextId(), role: 'assistant', kind: 'screening_card' },
+    ]);
+  };
+
   const generate = async (customPreference?: string) => {
+    // Guard: when wired directly to a Pressable's `onPress`, this is called with
+    // a press event, not a string. Forwarding that event into the request body
+    // makes JSON.stringify throw on its circular `window` reference. Only honor
+    // an actual string preference.
+    const preference = typeof customPreference === 'string' ? customPreference : undefined;
     if (isGenerating) return;
     setIsGenerating(true);
     const loadingId = nextId();
@@ -239,11 +290,12 @@ export default function RencanaScreen() {
         gym_membership: profile.gymMembership ?? null,
       };
 
-      // 3. Masukkan seluruh parameter ini ke request plan AI
+      // 3. Masukkan seluruh parameter ini ke request plan AI (termasuk note dari chat LLM)
       const result = await api.plan(profile, screening, {
         measurements: planMeasurements,
         fitnessPreferences,
-        preferences: customPreference || null,
+        chatNote: profile.chatNote ?? null,
+        preferences: preference || null,
       });
 
       // Show the plan first — persistence must never gate the UI.
@@ -278,7 +330,7 @@ export default function RencanaScreen() {
 
       try {
         const { workout } = toPlanInputs(result, { calories });
-        await saveWorkoutPlan(MOCK_USER_ID, workout);
+        await saveWorkoutPlan(session?.userId || MOCK_USER_ID, workout);
       } catch (saveError) {
         const text =
           saveError instanceof Error
@@ -346,27 +398,113 @@ export default function RencanaScreen() {
     scrollToPlan();
   };
 
-  const handleSend = () => {
+  const handleSend = async () => {
     const text = composerText.trim();
-    if (!text) return;
+    if (!text || isGenerating) return;
     setComposerText('');
+
+    const userMsgId = nextId();
+    const loadingId = nextId();
+
     setMessages((prev) => [
       ...prev,
-      { id: nextId(), role: 'user', kind: 'text', text },
+      { id: userMsgId, role: 'user', kind: 'text', text },
+      { id: loadingId, role: 'assistant', kind: 'loading', text: 'Mengetik...' },
     ]);
-    if (!screeningConfirmed) {
-      if (!isWideWeb) scrollToScreening();
+
+    if (!screeningConfirmed && !isWideWeb) {
+      scrollToScreening();
+    }
+
+    // Jika pesan secara spesifik meminta generate/buatkan rencana latihan/makan
+    const lower = text.toLowerCase();
+    const isPlanGenerationTrigger =
+      /^(buatkan|susunkan|buat|susun)\s+(rencana|plan|jadwal)/i.test(lower) && screeningConfirmed && !blocked;
+
+    if (isPlanGenerationTrigger) {
+      setMessages((prev) => prev.filter((m) => m.id !== loadingId));
+      void generate(text);
       return;
     }
-    if (blocked) return;
-    const lower = text.toLowerCase();
-    if (/susun|buat|rencana|plan|latihan|olahraga|makan|menu|diet|ganti|fokus|tanpa/.test(lower)) {
-      void generate(text);
-    } else {
-      setMessages((prev) => [
-        ...prev,
-        { id: nextId(), role: 'assistant', kind: 'text', text: routeFreeText(text) },
-      ]);
+
+    try {
+      const historyItems: ChatMessageItem[] = messages
+        .filter((m): m is Extract<ChatMessage, { kind: 'text' }> => m.kind === 'text')
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.text }));
+
+      const measurementsList = await storage.getMeasurements();
+      const latestMeasurement = measurementsList.length ? measurementsList[measurementsList.length - 1] : null;
+
+      const planMeasurements = latestMeasurement
+        ? {
+            waist_cm: latestMeasurement.waistCm ?? null,
+            hip_cm: latestMeasurement.hipCm ?? null,
+            chest_cm: latestMeasurement.chestCm ?? null,
+            shoulder_width_cm: latestMeasurement.shoulderWidthCm ?? null,
+            arm_length_cm: latestMeasurement.armLengthCm ?? null,
+            neck_cm: latestMeasurement.neckCm ?? null,
+            source: latestMeasurement.source ?? 'photo',
+          }
+        : null;
+
+      const fitnessPreferences = {
+        target_weight_kg: profile.targetWeightKg ?? null,
+        fitness_goals: profile.fitnessGoals ?? [],
+        injuries: profile.injuries ?? [],
+        equipment: profile.equipment ?? [],
+        preferred_activities: profile.preferredActivities ?? [],
+        days_per_week: profile.daysPerWeek ?? null,
+        session_duration_min: profile.sessionDurationMin ?? null,
+      };
+
+      // Hubungkan ke API LLM OpenRouter
+      const response = await api.chat({
+        message: text,
+        history: historyItems,
+        profile,
+        measurements: planMeasurements,
+        fitnessPreferences,
+        currentNote: profile.chatNote,
+      });
+
+      const replyMsg: ChatMessage = {
+        id: nextId(),
+        role: 'assistant',
+        kind: 'text',
+        text: response.reply,
+      };
+
+      const noteMsg: ChatMessage | null = response.note
+        ? {
+            id: nextId(),
+            role: 'assistant',
+            kind: 'note_card',
+            note: response.note,
+          }
+        : null;
+
+      if (response.note) {
+        updateProfile({ chatNote: response.note });
+        void storage.setChatNote(response.note);
+      }
+
+      setMessages((prev) =>
+        prev.flatMap((m) =>
+          m.id === loadingId ? [replyMsg, ...(noteMsg ? [noteMsg] : [])] : [m],
+        ),
+      );
+    } catch (err) {
+      const errorMsg: ChatMessage = {
+        id: nextId(),
+        role: 'assistant',
+        kind: 'text',
+        text:
+          err instanceof Error
+            ? `Gagal terhubung ke AI: ${err.message}`
+            : 'Terjadi kendala saat menghubungi asisten AI.',
+      };
+      setMessages((prev) => prev.flatMap((m) => (m.id === loadingId ? [errorMsg] : [m])));
     }
   };
 
@@ -596,6 +734,22 @@ function MessageBubble({
       </View>
     );
   }
+
+  if (message.kind === 'note_card') {
+    return (
+      <View style={styles.bubbleRow}>
+        <View style={[styles.bubble, { backgroundColor: theme.backgroundElement, borderColor: theme.border, borderWidth: 1 }]}>
+          <ThemedText type="smallBold" style={{ color: theme.primary, marginBottom: 4 }}>
+            Catatan AI
+          </ThemedText>
+          <ThemedText type="small">{message.note}</ThemedText>
+        </View>
+      </View>
+    );
+  }
+
+  // Safeguard: unknown kind (e.g. stale persisted data) — render nothing instead of crashing.
+  if (message.kind !== 'error_retry') return null;
 
   // error_retry
   const copy =

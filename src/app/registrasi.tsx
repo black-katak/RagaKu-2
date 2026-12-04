@@ -67,10 +67,13 @@ export default function RegistrasiScreen() {
   const passedRules = STRENGTH_RULES.filter((rule) => rule.test(password));
 
   const handleSubmit = async () => {
-    const nextNameError = name.trim().length >= 3 ? undefined : 'Masukkan nama lengkap';
-    const nextEmailError = isValidEmail(email) ? undefined : 'Masukkan email yang valid';
+    const cleanedName = name.trim();
+    const cleanedEmail = email.trim();
+    const cleanedPhone = phone.trim();
+    const nextNameError = cleanedName.length >= 3 ? undefined : 'Masukkan nama lengkap';
+    const nextEmailError = isValidEmail(cleanedEmail) ? undefined : 'Masukkan email yang valid';
     const nextPhoneError =
-      phone.trim().length === 0 || phone.replace(/\D/g, '').length >= 8
+      cleanedPhone.length === 0 || cleanedPhone.replace(/\D/g, '').length >= 8
         ? undefined
         : 'Masukkan nomor WhatsApp yang valid';
     const nextPasswordError = passedRules.length >= 3 ? undefined : 'Kata sandi belum memenuhi semua syarat';
@@ -87,7 +90,7 @@ export default function RegistrasiScreen() {
 
     setLoading(true);
     try {
-      await signUp({ name, email, phone, password });
+      await signUp({ name: cleanedName, email: cleanedEmail, phone: cleanedPhone, password });
       // Tidak perlu navigasi manual: Stack.Protected di root layout otomatis
       // mengarahkan ke /onboarding setelah sesi berubah (lihat src/app/_layout.tsx).
     } catch (e) {

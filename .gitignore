@@ -33,6 +33,7 @@ yarn-error.*
 # local env files
 .env
 .env.*
+!.env.example
 .env*.local
 
 # backend secrets & python caches
@@ -49,3 +50,6 @@ example
 # generated native folders
 /ios
 /android
+
+.env
+APIOpenRouter

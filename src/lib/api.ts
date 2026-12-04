@@ -74,15 +74,21 @@ interface WireProfile {
   diet_notes?: string | null;
 }
 
+/** Clamp n to [min, max]; return fallback if n is not a finite number. */
+function clampNum(n: number | undefined | null, min: number, max: number, fallback: number): number {
+  if (typeof n !== 'number' || !Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
 function toWireProfile(p: Profile): WireProfile {
   return {
-    age: p.age,
+    age: clampNum(p.age, 18, 80, 27),
     gender: p.gender,
-    height_cm: p.heightCm,
-    weight_kg: p.weightKg,
+    height_cm: clampNum(p.heightCm, 120, 220, 170),
+    weight_kg: clampNum(p.weightKg, 30, 250, 70),
     activity_level: p.activityLevel,
     goal: p.goal,
-    diet_notes: p.dietNotes || null,
+    diet_notes: p.dietNotes ? p.dietNotes.slice(0, 200) : null,
   };
 }
 
@@ -219,12 +225,24 @@ async function appendPhoto(form: FormData, photoUri: string): Promise<void> {
 }
 
 async function postJson<T>(path: string, body: unknown): Promise<T> {
+  let payload: string;
+  try {
+    payload = JSON.stringify(body);
+  } catch (e) {
+    // A circular structure here means a non-serializable value (e.g. a press
+    // event) leaked into the request body — a bug, not a network failure.
+    throw new ApiError(
+      `Gagal menyiapkan permintaan: ${(e as Error).message}`,
+      0,
+      'serialize_failed',
+    );
+  }
   let resp: Response;
   try {
     resp = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: payload,
     });
   } catch (e) {
     throw connectionError(e);
@@ -306,10 +324,39 @@ export interface PlanFitnessPreferencesWire {
 export interface PlanOptions {
   measurements?: PlanMeasurementWire | null;
   fitnessPreferences?: PlanFitnessPreferencesWire | null;
+  chatNote?: string | null;
   preferences?: string | null;
 }
 
+export interface ChatMessageItem {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+}
+
+export interface ChatResponse {
+  reply: string;
+  note?: string | null;
+}
+
 export const api = {
+  async chat(payload: {
+    message: string;
+    history?: ChatMessageItem[];
+    profile?: Profile;
+    measurements?: PlanMeasurementWire | null;
+    fitnessPreferences?: PlanFitnessPreferencesWire | null;
+    currentNote?: string | null;
+  }): Promise<ChatResponse> {
+    return postJson<ChatResponse>('/api/v1/chat', {
+      message: payload.message,
+      history: payload.history ?? [],
+      profile: payload.profile ? toWireProfile(payload.profile) : null,
+      measurements: payload.measurements ?? null,
+      fitness_preferences: payload.fitnessPreferences ?? null,
+      current_note: payload.currentNote ?? null,
+    });
+  },
+
   async healthSummary(profile: Profile, standard: BmiStandard) {
     return postJson<unknown>(
       `/api/v1/health-summary?standard=${standard}`,
@@ -326,6 +373,7 @@ export const api = {
     const prefs = isString ? options : options?.preferences;
     const measurements = !isString ? options?.measurements : undefined;
     const fitnessPreferences = !isString ? options?.fitnessPreferences : undefined;
+    const chatNote = (!isString ? options?.chatNote : undefined) ?? profile.chatNote ?? null;
 
     return postJson<PlanResponse>('/api/v1/plan', {
       profile: toWireProfile(profile),
@@ -336,6 +384,7 @@ export const api = {
       },
       measurements: measurements || null,
       fitness_preferences: fitnessPreferences || null,
+      chat_note: chatNote,
       preferences: prefs || null,
     });
   },

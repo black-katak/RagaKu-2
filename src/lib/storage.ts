@@ -12,6 +12,8 @@ const KEYS = {
   screening: 'ragaku.screening',
   measurements: 'ragaku.measurements',
   progress: 'ragaku.progress',
+  chat: 'ragaku.chat_history',
+  chatNote: 'ragaku.chat_note',
 } as const;
 
 async function readJson<T>(key: string): Promise<T | null> {
@@ -69,6 +71,23 @@ export const storage = {
     const next = [...filtered, entry].sort((a, b) => a.date.localeCompare(b.date));
     await writeJson(KEYS.progress, next);
     return next;
+  },
+
+  // Chat History & Notes (Penyimpanan JSON Sederhana) ------------------------
+  async getChatHistory<T>(): Promise<T[] | null> {
+    return readJson<T[]>(KEYS.chat);
+  },
+  async saveChatHistory<T>(messages: T[]): Promise<void> {
+    await writeJson(KEYS.chat, messages);
+  },
+  async clearChatHistory(): Promise<void> {
+    await AsyncStorage.removeItem(KEYS.chat);
+  },
+  async getChatNote(): Promise<string | null> {
+    return readJson<string>(KEYS.chatNote);
+  },
+  async setChatNote(note: string): Promise<void> {
+    await writeJson(KEYS.chatNote, note);
   },
 
   // Delete everything (PRD section 7) --------------------------------------
