@@ -22,7 +22,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { PillButton } from '@/components/ui/pill-button';
-import { FontFamily, Spacing } from '@/constants/theme';
+import { FontFamily, BottomTabInset, Spacing } from '@/constants/theme';
 import { MOCK_USER_ID } from '@/constants/mockUser';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, api, type ChatMessageItem, type PlanResponse } from '@/lib/api';
@@ -606,11 +606,11 @@ export default function RencanaScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
         <ScrollView
           ref={scrollRef}
           style={styles.scrollView}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: BottomTabInset + Spacing.six }]}
           showsVerticalScrollIndicator={false}>
           {chatContent}
         </ScrollView>
@@ -851,7 +851,12 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     gap: Spacing.three,
   },
-  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
+  title: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 36,
+    lineHeight: 42,
+    ...(Platform.select({ android: { includeFontPadding: false as const } }) ?? {}),
+  },
   subheading: { marginTop: Spacing.one },
   section: { gap: Spacing.three },
   sectionLabel: { letterSpacing: 0.4 },

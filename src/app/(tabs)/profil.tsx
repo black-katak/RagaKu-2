@@ -367,7 +367,12 @@ const styles = StyleSheet.create({
   },
   webRow: { flexDirection: 'row', gap: Spacing.four, alignItems: 'flex-start' },
   webColumn: { flex: 1, gap: Spacing.three },
-  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
+  title: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 36,
+    lineHeight: 42,
+    ...(Platform.select({ android: { includeFontPadding: false as const } }) ?? {}),
+  },
   banner: { padding: Spacing.three, borderRadius: 12 },
   identityCard: {
     flexDirection: 'row',

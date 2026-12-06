@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View, Pressable } from 'react-native';
+import { Platform, ScrollView, StyleSheet, View, Pressable } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Disclaimer } from '@/components/disclaimer';
@@ -267,7 +267,12 @@ const styles = StyleSheet.create({
   eyebrow: { letterSpacing: 0.6, textTransform: 'uppercase' },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   pressed: { opacity: 0.6 },
-  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
+  title: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 36,
+    lineHeight: 42,
+    ...(Platform.select({ android: { includeFontPadding: false as const } }) ?? {}),
+  },
   section: { gap: Spacing.three },
   sectionLabel: { letterSpacing: 0.4 },
   statRow: { flexDirection: 'row', gap: Spacing.two },

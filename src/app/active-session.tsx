@@ -1,12 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Card } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { PillButton } from '@/components/ui/pill-button';
 import { CardRadius, FontFamily, MaxContentWidth, OverlaySurface, Spacing } from '@/constants/theme';
@@ -42,6 +43,7 @@ export default function ActiveSessionScreen() {
   const [secondsLeft, setSecondsLeft] = useState(SET_SECONDS);
   const [playing, setPlaying] = useState(true);
   const [feedback, setFeedback] = useState<'ringan' | 'pas' | 'berat' | null>(null);
+  const [confirmExit, setConfirmExit] = useState(false);
 
   useEffect(() => {
     if (!playing) return;
@@ -50,6 +52,14 @@ export default function ActiveSessionScreen() {
     }, 1000);
     return () => clearInterval(interval);
   }, [playing]);
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      setConfirmExit(true);
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
 
   const elapsed = SET_SECONDS - secondsLeft;
   const percent = (elapsed / SET_SECONDS) * 100;
@@ -280,6 +290,18 @@ export default function ActiveSessionScreen() {
           />
         </ScrollView>
       </SafeAreaView>
+      <ConfirmDialog
+        visible={confirmExit}
+        title="Keluar dari sesi?"
+        message="Progres set yang sedang berjalan tidak akan tersimpan."
+        confirmLabel="Keluar"
+        destructive
+        onConfirm={() => {
+          setConfirmExit(false);
+          router.back();
+        }}
+        onCancel={() => setConfirmExit(false)}
+      />
     </ThemedView>
   );
 }

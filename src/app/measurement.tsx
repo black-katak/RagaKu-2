@@ -2,8 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useAuth } from '@/components/auth-context';
@@ -34,6 +34,12 @@ export default function MeasurementScreen() {
   const [consented, setConsented] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pendingResult, setPendingResult] = useState<MeasurementResponse | null>(null);
+
+  useEffect(() => {
+    if (phase !== 'processing') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, [phase]);
 
   const processImage = async (uri: string) => {
     setPhase('processing');
@@ -352,7 +358,12 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   closeRow: { alignSelf: 'flex-end' },
-  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
+  title: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 36,
+    lineHeight: 42,
+    ...(Platform.select({ android: { includeFontPadding: false as const } }) ?? {}),
+  },
   subheading: { marginTop: -Spacing.two },
   section: { gap: Spacing.two },
   sectionLabel: { letterSpacing: 0.4 },

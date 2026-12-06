@@ -39,6 +39,7 @@ export default function RencanaHariIniScreen() {
         </View>
 
         <ScrollView
+          style={styles.scrollView}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: Spacing.six }]}
           showsVerticalScrollIndicator={false}>
           {plan === undefined ? null : plan === null ? (
@@ -80,6 +81,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.7 },
   title: { fontFamily: FontFamily.headingExtraBold, fontSize: 24 },
+  scrollView: { flex: 1, width: '100%' },
   scrollContent: {
     width: '100%',
     maxWidth: MaxContentWidth,

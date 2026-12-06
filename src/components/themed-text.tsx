@@ -40,6 +40,12 @@ export function ThemedText({ style, type = 'default', themeColor, ...rest }: The
   );
 }
 
+// Android menambah padding atas/bawah berdasar metrik font (includeFontPadding),
+// dan Barlow Condensed ExtraBold punya kotak baris tinggi -- gabung lineHeight ketat,
+// hasilnya huruf kepotong + posisi vertikal geser dibanding iOS. Matikan di Android
+// untuk tipe display/judul, dan beri lineHeight lebih longgar (rasio ~1.15-1.2).
+const displayText = Platform.select({ android: { includeFontPadding: false as const } }) ?? {};
+
 const styles = StyleSheet.create({
   small: {
     fontFamily: FontFamily.bodyMedium,
@@ -59,12 +65,14 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: FontFamily.headingExtraBold,
     fontSize: 48,
-    lineHeight: 52,
+    lineHeight: 56,
+    ...displayText,
   },
   subtitle: {
     fontFamily: FontFamily.headingBold,
     fontSize: 32,
-    lineHeight: 44,
+    lineHeight: 38,
+    ...displayText,
   },
   link: {
     fontFamily: FontFamily.bodyBold,
@@ -84,6 +92,7 @@ const styles = StyleSheet.create({
   screenTitle: {
     fontFamily: FontFamily.headingExtraBold,
     fontSize: 36,
-    lineHeight: 40,
+    lineHeight: 42,
+    ...displayText,
   },
 });

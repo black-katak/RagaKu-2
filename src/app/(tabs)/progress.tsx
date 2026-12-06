@@ -232,7 +232,12 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     gap: Spacing.three,
   },
-  title: { fontFamily: FontFamily.headingExtraBold, fontSize: 36, lineHeight: 40 },
+  title: {
+    fontFamily: FontFamily.headingExtraBold,
+    fontSize: 36,
+    lineHeight: 42,
+    ...(Platform.select({ android: { includeFontPadding: false as const } }) ?? {}),
+  },
   subheading: { marginTop: Spacing.one },
   section: { gap: Spacing.three },
   sectionLabel: { letterSpacing: 0.4 },
