@@ -43,6 +43,7 @@ const styles = StyleSheet.create({
   base: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 44,
     borderWidth: 1.5,
     borderRadius: 999,
     paddingHorizontal: Spacing.three,
