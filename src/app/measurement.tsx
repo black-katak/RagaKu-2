@@ -30,6 +30,7 @@ export default function MeasurementScreen() {
   const { profile } = useProfile();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
+  const [facing, setFacing] = useState<'back' | 'front'>('back');
 
   const [phase, setPhase] = useState<Phase>('consent');
   const [consented, setConsented] = useState(false);
@@ -295,13 +296,21 @@ export default function MeasurementScreen() {
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.cameraWrap}>
           {permission?.granted ? (
-            <CameraView ref={cameraRef} style={styles.camera} facing="back">
+            <CameraView ref={cameraRef} style={styles.camera} facing={facing}>
               <View style={styles.silhouetteOverlay} pointerEvents="none">
                 <View style={[styles.silhouette, { borderColor: 'rgba(255,255,255,0.8)' }]} />
                 <ThemedText type="small" style={styles.silhouetteHint}>
                   Berdiri tegak, seluruh badan masuk bingkai
                 </ThemedText>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Ganti kamera depan/belakang"
+                onPress={() => setFacing((value) => (value === 'back' ? 'front' : 'back'))}
+                style={styles.flipButton}
+                hitSlop={8}>
+                <Ionicons name="camera-reverse" size={22} color="#FFFFFF" />
+              </Pressable>
             </CameraView>
           ) : (
             <View style={[styles.camera, styles.noCamera, { backgroundColor: theme.background }]}>
@@ -410,6 +419,17 @@ const styles = StyleSheet.create({
     marginVertical: Spacing.three,
     borderRadius: 20,
     overflow: 'hidden',
+  },
+  flipButton: {
+    position: 'absolute',
+    top: Spacing.three,
+    right: Spacing.three,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   camera: { flex: 1 },
   noCamera: { alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
