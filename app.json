@@ -21,7 +21,8 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.anonymous.RagaKu"
+      "package": "com.ragaku.app",
+      "versionCode": 1
     },
     "web": {
       "output": "static",

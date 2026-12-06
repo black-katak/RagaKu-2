@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type ComponentRef } from 'react';
 import { PanResponder, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -18,17 +18,24 @@ const THUMB_SIZE = 22;
 export function SliderTrack({ value, min, max, step = 1, onChange, labels }: SliderTrackProps) {
   const theme = useTheme();
   const [trackWidth, setTrackWidth] = useState(0);
+  const trackRef = useRef<ComponentRef<typeof View>>(null);
+  // Posisi absoluta track di layar (bukan locationX, yang relatif ke target event
+  // dan bisa salah begitu jari geser keluar dari view asal saat drag cepat).
+  const trackPageX = useRef(0);
 
   const percent = Math.min(1, Math.max(0, (value - min) / (max - min)));
 
   const onLayout = (event: LayoutChangeEvent) => {
     setTrackWidth(event.nativeEvent.layout.width);
+    trackRef.current?.measureInWindow((x: number) => {
+      trackPageX.current = x;
+    });
   };
 
   const panResponder = useMemo(() => {
-    const updateFromPosition = (locationX: number) => {
+    const updateFromPageX = (pageX: number) => {
       if (trackWidth <= 0) return;
-      const ratio = Math.min(1, Math.max(0, locationX / trackWidth));
+      const ratio = Math.min(1, Math.max(0, (pageX - trackPageX.current) / trackWidth));
       const rawValue = min + ratio * (max - min);
       const stepped = Math.round(rawValue / step) * step;
       onChange(Math.min(max, Math.max(min, stepped)));
@@ -37,8 +44,8 @@ export function SliderTrack({ value, min, max, step = 1, onChange, labels }: Sli
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (event) => updateFromPosition(event.nativeEvent.locationX),
-      onPanResponderMove: (event) => updateFromPosition(event.nativeEvent.locationX),
+      onPanResponderGrant: (event) => updateFromPageX(event.nativeEvent.pageX),
+      onPanResponderMove: (event) => updateFromPageX(event.nativeEvent.pageX),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [min, max, step, trackWidth]);
@@ -46,6 +53,7 @@ export function SliderTrack({ value, min, max, step = 1, onChange, labels }: Sli
   return (
     <View style={styles.wrapper}>
       <View
+        ref={trackRef}
         style={[styles.track, { backgroundColor: theme.border }]}
         onLayout={onLayout}
         hitSlop={12}
@@ -69,7 +77,11 @@ export function SliderTrack({ value, min, max, step = 1, onChange, labels }: Sli
             {
               backgroundColor: '#FFFFFF',
               borderColor: theme.primary,
-              left: Math.max(0, percent * trackWidth - THUMB_SIZE / 2),
+              // Clamp dua sisi: tanpa batas kanan, thumb bisa nongol keluar track saat value = max.
+              left: Math.min(
+                Math.max(0, trackWidth - THUMB_SIZE),
+                Math.max(0, percent * trackWidth - THUMB_SIZE / 2),
+              ),
             },
           ]}
         />

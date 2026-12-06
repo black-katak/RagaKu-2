@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { useKeepAwake } from 'expo-keep-awake';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -39,19 +41,45 @@ function formatTime(totalSeconds: number) {
 
 export default function ActiveSessionScreen() {
   const theme = useTheme();
+  useKeepAwake();
   const [currentSet, setCurrentSet] = useState(1);
-  const [secondsLeft, setSecondsLeft] = useState(SET_SECONDS);
   const [playing, setPlaying] = useState(true);
   const [feedback, setFeedback] = useState<'ringan' | 'pas' | 'berat' | null>(null);
   const [confirmExit, setConfirmExit] = useState(false);
 
+  // Timer dihitung dari timestamp (endAt - now), bukan decrement per-tick: setInterval
+  // di Android diperlambat kalau app pindah ke background / layar mati, jadi decrement
+  // per-detik akan drift dari waktu nyata. endAt adalah kebenaran, interval cuma memicu render.
+  const [endAt, setEndAt] = useState(() => Date.now() + SET_SECONDS * 1000);
+  const [pausedRemainingMs, setPausedRemainingMs] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+
   useEffect(() => {
     if (!playing) return;
-    const interval = setInterval(() => {
-      setSecondsLeft((value) => (value > 0 ? value - 1 : 0));
-    }, 1000);
+    const interval = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(interval);
   }, [playing]);
+
+  const secondsLeft = Math.max(
+    0,
+    Math.ceil((pausedRemainingMs ?? endAt - now) / 1000),
+  );
+
+  const togglePlaying = () => {
+    setPlaying((value) => {
+      const next = !value;
+      if (!next) {
+        // Pause: simpan sisa waktu persis saat berhenti.
+        setPausedRemainingMs(Math.max(0, endAt - Date.now()));
+      } else if (pausedRemainingMs != null) {
+        // Resume: hitung ulang endAt dari sisa waktu yang disimpan.
+        setEndAt(Date.now() + pausedRemainingMs);
+        setPausedRemainingMs(null);
+        setNow(Date.now());
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -70,13 +98,16 @@ export default function ActiveSessionScreen() {
       return;
     }
     setCurrentSet((value) => value + 1);
-    setSecondsLeft(SET_SECONDS);
+    setEndAt(Date.now() + SET_SECONDS * 1000);
+    setPausedRemainingMs(null);
+    setNow(Date.now());
     setPlaying(true);
     setFeedback(null);
   };
 
   return (
     <ThemedView style={styles.container}>
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safeArea}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -136,7 +167,7 @@ export default function ActiveSessionScreen() {
             </View>
 
             <Pressable
-              onPress={() => setPlaying((value) => !value)}
+              onPress={togglePlaying}
               style={[styles.playButton, { backgroundColor: theme.primary }]}
               hitSlop={12}>
               <Ionicons name={playing ? 'pause' : 'play'} size={30} color="#FFFFFF" />

@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
@@ -11,10 +12,17 @@ type LineChartProps = {
   height?: number;
 };
 
-const VIRTUAL_WIDTH = 300;
-
 export function LineChart({ data, labels, targetValue, height = 140 }: LineChartProps) {
   const theme = useTheme();
+  // viewBox pakai lebar layout NYATA (bukan konstanta virtual) supaya skala X dan Y
+  // tetap 1:1 -- viewBox virtual + preserveAspectRatio="none" bikin garis/titik
+  // melebar/menyusut beda rasio per sumbu (titik lingkaran jadi oval) di device
+  // dengan lebar berbeda-beda.
+  const [width, setWidth] = useState(300);
+  const onLayout = (event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.width;
+    if (measured > 0) setWidth(measured);
+  };
 
   const values = targetValue != null ? [...data, targetValue] : data;
   const min = Math.min(...values);
@@ -24,7 +32,7 @@ export function LineChart({ data, labels, targetValue, height = 140 }: LineChart
   const usableHeight = height - paddingY * 2;
 
   const toXY = (index: number, value: number) => {
-    const x = data.length > 1 ? (index / (data.length - 1)) * VIRTUAL_WIDTH : VIRTUAL_WIDTH / 2;
+    const x = data.length > 1 ? (index / (data.length - 1)) * width : width / 2;
     const y = height - paddingY - ((value - min) / range) * usableHeight;
     return { x, y };
   };
@@ -38,13 +46,13 @@ export function LineChart({ data, labels, targetValue, height = 140 }: LineChart
     targetValue != null ? height - paddingY - ((targetValue - min) / range) * usableHeight : null;
 
   return (
-    <View>
-      <Svg width="100%" height={height} viewBox={`0 0 ${VIRTUAL_WIDTH} ${height}`} preserveAspectRatio="none">
+    <View onLayout={onLayout}>
+      <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`}>
         {targetY != null ? (
           <Line
             x1={0}
             y1={targetY}
-            x2={VIRTUAL_WIDTH}
+            x2={width}
             y2={targetY}
             stroke={theme.warning}
             strokeWidth={1.5}

@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
+import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -14,7 +16,6 @@ import { Card } from '@/components/ui/card';
 import { PillButton } from '@/components/ui/pill-button';
 import { StatTile } from '@/components/ui/stat-tile';
 import { FontFamily, MaxContentWidth, Spacing } from '@/constants/theme';
-import { MOCK_USER_ID } from '@/constants/mockUser';
 import { useTheme } from '@/hooks/use-theme';
 import { ApiError, api, type MeasurementResponse } from '@/lib/api';
 import { buildIndicators } from '@/lib/health';
@@ -63,17 +64,25 @@ export default function MeasurementScreen() {
 
   const capture = async () => {
     if (!cameraRef.current) return;
-    const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
-    if (photo?.uri) await processImage(photo.uri);
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.7 });
+      if (photo?.uri) await processImage(photo.uri);
+    } catch {
+      setError('Kamera gagal mengambil foto. Coba lagi atau pilih dari galeri.');
+    }
   };
 
   const pickFromLibrary = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      quality: 0.7,
-    });
-    if (!result.canceled && result.assets[0]?.uri) {
-      await processImage(result.assets[0].uri);
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 0.7,
+      });
+      if (!result.canceled && result.assets[0]?.uri) {
+        await processImage(result.assets[0].uri);
+      }
+    } catch {
+      setError('Gagal membuka galeri. Coba lagi.');
     }
   };
 
@@ -89,7 +98,11 @@ export default function MeasurementScreen() {
       source: 'photo',
     });
     try {
-      await updateUserMeasurements(session?.userId || MOCK_USER_ID, {
+      if (!session?.userId) {
+        setError('Sesi berakhir. Masuk ulang untuk menyimpan hasil ke profil.');
+        return;
+      }
+      await updateUserMeasurements(session.userId, {
         waistCm: pendingResult.waist_cm,
         hipCm: pendingResult.hip_cm,
         armLengthCm: pendingResult.arm_length_cm,
@@ -253,7 +266,12 @@ export default function MeasurementScreen() {
                     if (!permission?.granted) {
                       const res = await requestPermission();
                       if (!res.granted) {
-                        setError('Izin kamera diperlukan. Kamu masih bisa memilih foto dari galeri.');
+                        if (!res.canAskAgain) {
+                          setError('Izin kamera diblokir. Buka Pengaturan untuk mengizinkannya.');
+                          await Linking.openSettings();
+                        } else {
+                          setError('Izin kamera diperlukan. Kamu masih bisa memilih foto dari galeri.');
+                        }
                         setPhase('capture');
                         return;
                       }
@@ -273,6 +291,7 @@ export default function MeasurementScreen() {
   // --- Capture / processing ---
   return (
     <ThemedView style={styles.container}>
+      <StatusBar style="light" />
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.cameraWrap}>
           {permission?.granted ? (
@@ -381,7 +400,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  cameraWrap: { flex: 1, margin: Spacing.three, borderRadius: 20, overflow: 'hidden' },
+  // aspectRatio tetap (bukan flex:1 polos) supaya rasio preview konsisten antar device --
+  // tanpa ini, pengukuran dari foto bisa salah skala kalau rasio layar device beda-beda.
+  cameraWrap: {
+    width: '100%',
+    maxWidth: 420,
+    aspectRatio: 3 / 4,
+    alignSelf: 'center',
+    marginVertical: Spacing.three,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
   camera: { flex: 1 },
   noCamera: { alignItems: 'center', justifyContent: 'center', gap: Spacing.two },
   noCameraText: { textAlign: 'center' },
