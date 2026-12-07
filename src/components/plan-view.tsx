@@ -1,133 +1,141 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useApp } from '@/components/app-data';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
-import { FontFamily, Spacing } from '@/constants/theme';
+import { Notice } from '@/components/ui/notice';
+import { PillButton } from '@/components/ui/pill-button';
+import { TextLink } from '@/components/ui/screen';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { PlanResponse } from '@/lib/api';
+import type { PlanExercise, PlanMealSlot } from '@/lib/api';
+import { reusablePlan, todaysPlan, totalMinutes } from '@/lib/model';
 
-const INTENSITY_COLOR: Record<string, 'primary' | 'accent' | 'warning'> = {
-  ringan: 'accent',
-  sedang: 'primary',
-  tinggi: 'warning',
-};
+export function mealCalories(meal: PlanMealSlot) {
+  return Math.round(meal.items.reduce((sum, item) => sum + item.calories, 0));
+}
 
-/** Rencana harian (target kalori, olahraga, menu makan, tips) — dipakai di chat Rencana dan halaman Rencana Hari Ini. */
-export function PlanView({ plan }: { plan: PlanResponse }) {
-  const theme = useTheme();
+export function ExerciseCard({ exercises, title = 'Latihan' }: { exercises: PlanExercise[]; title?: string }) {
   return (
-    <>
-      <Card style={styles.section}>
-        <View style={styles.rowBetween}>
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-            TARGET HARI INI
-          </ThemedText>
-          {plan.cached ? (
-            <View style={[styles.cachedBadge, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor="primary">
-                dari cache
-              </ThemedText>
-            </View>
-          ) : null}
-        </View>
-        <View style={styles.targetRow}>
-          <ThemedText type="smallBold" style={styles.targetValue}>
-            {plan.target_calories} <ThemedText type="small" themeColor="textSecondary">kkal</ThemedText>
-          </ThemedText>
-          <ThemedText type="smallBold" style={styles.targetValue}>
-            {plan.protein_g} <ThemedText type="small" themeColor="textSecondary">g protein</ThemedText>
-          </ThemedText>
-        </View>
+    <Card style={styles.card}>
+      <View style={styles.row}>
+        <ThemedText type="smallBold">{title}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {plan.plan.summary}
+          {totalMinutes(exercises)} menit
         </ThemedText>
-      </Card>
-
-      {/* Exercises */}
-      <Card style={styles.section}>
-        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-          OLAHRAGA
-        </ThemedText>
-        {plan.plan.exercises.map((ex, i) => (
-          <View key={`${ex.name}-${i}`} style={[styles.exerciseRow, { borderColor: theme.border }]}>
-            <View style={[styles.exIndex, { backgroundColor: theme.background }]}>
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                {String(i + 1).padStart(2, '0')}
-              </ThemedText>
-            </View>
-            <View style={styles.exText}>
-              <ThemedText type="smallBold">{ex.name}</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {ex.type} · {ex.duration_min} menit
-              </ThemedText>
-            </View>
-            <View style={[styles.intensityBadge, { backgroundColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" themeColor={INTENSITY_COLOR[ex.intensity] ?? 'primary'}>
-                {ex.intensity}
-              </ThemedText>
-            </View>
-          </View>
-        ))}
-      </Card>
-
-      {/* Meals */}
-      <Card style={styles.section}>
-        <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-          MENU MAKAN
-        </ThemedText>
-        {plan.plan.meals.map((slot, si) => (
-          <View key={`${slot.slot}-${si}`} style={styles.mealSlot}>
-            <ThemedText type="smallBold" themeColor="primary">
-              {slot.slot}
+      </View>
+      {exercises.map((e, i) => (
+        <View key={`${i}-${e.name}`} style={styles.row}>
+          <View style={styles.flex}>
+            <ThemedText>{e.name}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Intensitas {e.intensity}
             </ThemedText>
-            {slot.items.map((item, ii) => (
-              <View key={`${item.name}-${ii}`} style={styles.mealItemRow}>
-                <ThemedText type="small" style={styles.mealName}>
-                  {item.name}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {item.calories} kkal · {item.protein_g} g
-                </ThemedText>
-              </View>
-            ))}
           </View>
-        ))}
-      </Card>
-
-      {plan.plan.tips.length > 0 ? (
-        <Card style={styles.section}>
-          <ThemedText type="smallBold" themeColor="textSecondary" style={styles.sectionLabel}>
-            TIPS
-          </ThemedText>
-          {plan.plan.tips.map((tip, i) => (
-            <View key={i} style={styles.tipRow}>
-              <Ionicons name="bulb-outline" size={16} color={theme.primary} />
-              <ThemedText type="small" themeColor="textSecondary" style={styles.tipText}>
-                {tip}
-              </ThemedText>
-            </View>
-          ))}
-        </Card>
-      ) : null}
-    </>
+          <ThemedText type="small">{e.duration_min} menit</ThemedText>
+        </View>
+      ))}
+    </Card>
   );
 }
 
+type MealCardProps = {
+  meals: PlanMealSlot[];
+  targetCalories: number;
+  eaten?: number[];
+  /** Tanpa ini daftar hanya bisa dibaca. */
+  onToggle?: (index: number) => void;
+  onDetail?: (index: number) => void;
+};
+
+export function MealCard({ meals, targetCalories, eaten = [], onToggle, onDetail }: MealCardProps) {
+  const theme = useTheme();
+  return (
+    <Card style={styles.card}>
+      <View style={styles.row}>
+        <ThemedText type="smallBold">Makan</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Target {targetCalories} kkal
+        </ThemedText>
+      </View>
+      {meals.map((meal, i) => {
+        const done = eaten.includes(i);
+        return (
+          <View key={`${i}-${meal.slot}`} style={styles.row}>
+            <Pressable
+              onPress={() => onToggle?.(i)}
+              disabled={!onToggle}
+              accessibilityRole={onToggle ? 'checkbox' : undefined}
+              accessibilityState={onToggle ? { checked: done } : undefined}
+              accessibilityLabel={onToggle ? `${meal.slot}, sudah dimakan` : undefined}
+              style={styles.meal}>
+              {onToggle ? (
+                <Ionicons
+                  name={done ? 'checkmark-circle' : 'ellipse-outline'}
+                  size={24}
+                  color={done ? theme.primary : theme.textMuted}
+                />
+              ) : null}
+              <View style={styles.flex}>
+                <ThemedText style={styles.slot}>{meal.slot}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {meal.items.map((item) => item.name).join(', ')} ({mealCalories(meal)} kkal)
+                </ThemedText>
+              </View>
+            </Pressable>
+            {onDetail ? (
+              <Pressable
+                onPress={() => onDetail(i)}
+                accessibilityRole="button"
+                accessibilityLabel={`Detail ${meal.slot}`}
+                style={styles.detail}>
+                <ThemedText type="smallBold" themeColor="link">
+                  Detail
+                </ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
+    </Card>
+  );
+}
+
+/** Keadaan pembuatan rencana: sedang dibuat, atau gagal beserta jalan keluarnya. */
+export function PlanJobStatus() {
+  const { data, today, session, planJob, generatePlan, reusePlan } = useApp();
+  if (planJob.status === 'loading') {
+    return (
+      <Notice
+        title="Menyusun rencanamu"
+        message="Coach memilih gerakan yang aman dan menu sesuai targetmu. Ini bisa memakan waktu sekitar satu menit. Kamu boleh pindah layar, prosesnya tetap jalan.">
+        <PillButton label="Menyusun" loading />
+      </Notice>
+    );
+  }
+  if (planJob.status === 'error') {
+    return (
+      <Notice tone="warning" title={planJob.title} message={planJob.message}>
+        {planJob.guestLimit && !session ? (
+          <PillButton label="Daftar" onPress={() => router.push('/registrasi')} />
+        ) : (
+          <PillButton label="Coba lagi" onPress={() => void generatePlan()} />
+        )}
+        {reusablePlan(data, today) ? <TextLink label="Pakai rencana terakhir" onPress={reusePlan} /> : null}
+        {todaysPlan(data, today) ? <TextLink label="Tetap pakai rencana sekarang" onPress={reusePlan} /> : null}
+      </Notice>
+    );
+  }
+  return null;
+}
+
 const styles = StyleSheet.create({
-  section: { gap: Spacing.three },
-  sectionLabel: { letterSpacing: 0.4 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  cachedBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  targetRow: { flexDirection: 'row', gap: Spacing.four },
-  targetValue: { fontFamily: FontFamily.headingBold, fontSize: 24 },
-  exerciseRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderTopWidth: 1, paddingTop: Spacing.two },
-  exIndex: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  exText: { flex: 1, gap: 2 },
-  intensityBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
-  mealSlot: { gap: 4 },
-  mealItemRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
-  mealName: { flex: 1 },
-  tipRow: { flexDirection: 'row', gap: 8 },
-  tipText: { flex: 1 },
+  card: { gap: Spacing.three },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three },
+  flex: { flex: 1 },
+  meal: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
+  slot: { textTransform: 'capitalize' },
+  detail: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
 });

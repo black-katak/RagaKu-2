@@ -9,7 +9,7 @@ import os
 from functools import lru_cache
 from pathlib import Path
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 # Load backend/.env regardless of the folder uvicorn is started from. Variables
 # already set in the environment (shell, Docker, hosting) take precedence.
@@ -53,6 +53,15 @@ class Settings:
         # empty to disable the fallback.
         self.gemini_fallback_model: str = os.getenv(
             "GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite"
+        )
+
+        # --- Accounts: needed to verify Firebase ID tokens for usage limits ---
+        # Falls back to the app's own .env in the repo root (a public value).
+        root_env = Path(__file__).resolve().parent.parent.parent / ".env"
+        self.firebase_project_id: str = (
+            os.getenv("FIREBASE_PROJECT_ID")
+            or dotenv_values(root_env).get("EXPO_PUBLIC_FIREBASE_PROJECT_ID")
+            or ""
         )
 
         # --- Behaviour flags ---

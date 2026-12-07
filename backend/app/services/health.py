@@ -171,3 +171,9 @@ def build_indicators(req: IndicatorRequest) -> IndicatorResult:
         whr=whr,
         body_fat_percent=us_navy_body_fat(req),
     )
+
+
+def unsafe_weight_loss(profile: Profile) -> bool:
+    """Underweight users are never given a weight-loss plan."""
+    height_m = profile.height_cm / 100
+    return profile.goal.value == "lose" and profile.weight_kg / height_m**2 < 18.5

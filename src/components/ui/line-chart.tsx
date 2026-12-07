@@ -12,6 +12,9 @@ type LineChartProps = {
   height?: number;
 };
 
+// Jari-jari titik termasuk garis tepinya, supaya titik pertama dan terakhir tidak terpotong.
+const DOT = 6;
+
 export function LineChart({ data, labels, targetValue, height = 140 }: LineChartProps) {
   const theme = useTheme();
   // viewBox pakai lebar layout NYATA (bukan konstanta virtual) supaya skala X dan Y
@@ -32,7 +35,7 @@ export function LineChart({ data, labels, targetValue, height = 140 }: LineChart
   const usableHeight = height - paddingY * 2;
 
   const toXY = (index: number, value: number) => {
-    const x = data.length > 1 ? (index / (data.length - 1)) * width : width / 2;
+    const x = data.length > 1 ? DOT + (index / (data.length - 1)) * (width - DOT * 2) : width / 2;
     const y = height - paddingY - ((value - min) / range) * usableHeight;
     return { x, y };
   };

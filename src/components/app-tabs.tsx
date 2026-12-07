@@ -12,19 +12,19 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundSelected}
       labelStyle={{ selected: { color: colors.primary } }}>
-      <NativeTabs.Trigger name="beranda">
-        <NativeTabs.Trigger.Label>Beranda</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="heart.text.square.fill" md="monitor_heart" />
-      </NativeTabs.Trigger>
-
-      <NativeTabs.Trigger name="rencana">
-        <NativeTabs.Trigger.Label>Rencana</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon sf="list.bullet.clipboard.fill" md="assignment" />
+      <NativeTabs.Trigger name="hari-ini">
+        <NativeTabs.Trigger.Label>Hari Ini</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="figure.run" md="directions_run" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="progress">
         <NativeTabs.Trigger.Label>Progres</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="chart.line.uptrend.xyaxis" md="show_chart" />
+      </NativeTabs.Trigger>
+
+      <NativeTabs.Trigger name="coach">
+        <NativeTabs.Trigger.Label>Coach</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="bubble.left.fill" md="chat" />
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger name="profil">

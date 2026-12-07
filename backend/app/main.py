@@ -7,7 +7,10 @@ Endpoints:
   POST /api/v1/plan             -> AI daily plan (F5) with screening gate (section 7)
   POST /api/v1/measure          -> body measurements from a photo, estimated by Gemini (F3)
   POST /api/v1/estimate-body    -> height and weight from a photo, estimated by Gemini (F3)
-  DELETE /api/v1/data           -> clear server-side cached data (section 7)
+  POST /api/v1/chat             -> Coach: answers, and proposes plan changes
+
+The AI endpoints have daily limits (see app/limits.py). Nothing about a user is
+stored on this server; chats and plans live on the phone and in the user's account.
 """
 from __future__ import annotations
 
@@ -20,7 +23,7 @@ from fastapi.responses import JSONResponse
 
 logger = logging.getLogger("ragaku.validation")
 
-from app import __version__
+from app import __version__, limits
 from app.config import Settings, get_settings
 from app.schemas import (
     BmiStandard,
@@ -100,7 +103,9 @@ def indicators(req: IndicatorRequest) -> IndicatorResult:
 
 @app.post("/api/v1/plan", response_model=PlanResponse)
 async def daily_plan(
-    request: PlanRequest, settings: Settings = Depends(get_settings)
+    request: PlanRequest,
+    settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
 ) -> JSONResponse | PlanResponse:
     # PRD section 7: screening gate blocks plan generation.
     if request.screening.blocked:
@@ -115,10 +120,24 @@ async def daily_plan(
             },
         )
 
+    if health.unsafe_weight_loss(request.profile):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": "underweight_loss",
+                "detail": "Rencana turun berat tidak dibuat karena beratmu di bawah rentang sehat.",
+            },
+        )
+
     targets = health.calculate_calories(request.profile)
+    counted = ai_plan.cached_plan(request, targets) is None
+    if counted and (limited := limits.take("plan", caller)):
+        return limited
     try:
         plan, cached = await ai_plan.generate_plan(settings, request, targets)
     except ai_plan.AIPlanError as exc:
+        if counted:
+            limits.refund("plan", caller)
         return JSONResponse(
             status_code=exc.status_code,
             content={"error": "ai_plan_failed", "detail": exc.message},
@@ -179,6 +198,7 @@ async def measure(
     height_cm: float = Form(170.0),
     gender: str = Form("male"),
     settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
 ) -> MeasurementResult | JSONResponse:
     """Estimate body measurements from a photo using Gemini.
 
@@ -194,15 +214,21 @@ async def measure(
     gender_enum = (
         Gender.female if gender.strip().lower() in ("female", "wanita") else Gender.male
     )
-    return await gemini_estimator.estimate_measurements(
+    if limited := limits.take("photo", caller):
+        return limited
+    result = await gemini_estimator.estimate_measurements(
         settings, image_bytes, mime_type, height, gender_enum
     )
+    if isinstance(result, JSONResponse):
+        limits.refund("photo", caller)
+    return result
 
 
 @app.post("/api/v1/estimate-body", response_model=BodyEstimateResult)
 async def estimate_body(
     photo: UploadFile = File(...),
     settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
 ) -> BodyEstimateResult | JSONResponse:
     """Estimate height and weight from a photo using Gemini."""
     photo_data = await _read_photo(photo)
@@ -210,37 +236,28 @@ async def estimate_body(
         return photo_data
     image_bytes, mime_type = photo_data
 
-    return await gemini_estimator.estimate_body(settings, image_bytes, mime_type)
+    if limited := limits.take("photo", caller):
+        return limited
+    result = await gemini_estimator.estimate_body(settings, image_bytes, mime_type)
+    if isinstance(result, JSONResponse):
+        limits.refund("photo", caller)
+    return result
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)
 async def chat_endpoint(
-    request: ChatRequest, settings: Settings = Depends(get_settings)
-) -> ChatResponse:
-    """Chat with LLM via OpenRouter/Gemini and generate parameter notes for workout/meal plans."""
-    return await ai_chat.chat(settings, request)
-
-
-@app.get("/api/v1/chat/history")
-def get_chat_history() -> list[dict]:
-    """Get simple JSON stored chat history."""
-    return ai_chat.load_chat_history()
-
-
-@app.delete("/api/v1/chat/history")
-def clear_chat_history_endpoint() -> dict[str, str]:
-    """Clear simple JSON chat history."""
-    ai_chat.clear_chat_history()
-    return {"status": "cleared"}
-
-
-@app.delete("/api/v1/data")
-def delete_data() -> dict[str, str]:
-    """Clear server-side cached data (PRD section 7: user's right to delete).
-
-    The backend is otherwise stateless; the only server-side state is the
-    in-memory daily plan cache and simple JSON chat history.
-    """
-    ai_plan.clear_cache()
-    ai_chat.clear_chat_history()
-    return {"status": "cleared"}
+    request: ChatRequest,
+    settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
+) -> ChatResponse | JSONResponse:
+    """Coach: answer a question and, when asked, propose a change to today's plan."""
+    if limited := limits.take("chat", caller):
+        return limited
+    try:
+        return await ai_chat.chat(settings, request)
+    except ai_chat.ChatUnavailableError:
+        limits.refund("chat", caller)
+        return JSONResponse(
+            status_code=503,
+            content={"error": "chat_unavailable", "detail": "Coach sedang sibuk. Coba lagi sebentar."},
+        )

@@ -244,47 +244,106 @@ def test_prompt_incorporates_chat_note():
     assert "Alergi udang" in prompt
 
 
-def test_chat_endpoint_and_simple_json_persistence():
-    from unittest.mock import AsyncMock, patch
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.schemas import ChatResponse
+_PLAN = {
+    "summary": "Ringan",
+    "exercises": [{"name": "Jalan", "type": "kardio", "duration_min": 20, "intensity": "ringan"}],
+    "meals": [{"slot": "Makan Siang", "items": [{"name": "Nasi ayam", "calories": 600, "protein_g": 35}]}],
+    "tips": [],
+}
+
+
+def _lunch(name: str, calories: int) -> dict:
+    return {**_PLAN, "meals": [{"slot": "Makan Siang", "items": [{"name": name, "calories": calories, "protein_g": 35}]}]}
+
+
+def _chat_request(**kw):
+    from app.schemas import ChatRequest
+
+    return ChatRequest(message="Ganti menu makan siang", current_plan=_PLAN, **kw)
+
+
+def test_chat_proposal_is_validated():
+    import json
     from app.services import ai_chat
 
-    ai_chat.clear_chat_history()
+    def respond(plan, **kw):
+        return ai_chat.build_response(_chat_request(**kw), json.dumps({"reply": "Ini usulanku", "note": None, "plan": plan}))
 
-    mock_resp = ChatResponse(
-        reply="Saya sudah mencatat kondisi Anda.",
-        note="Sakit lutut kanan: hindari squat",
+    ok = respond(_lunch("Soto ayam", 620))
+    assert ok.proposed_plan.meals[0].items[0].name == "Soto ayam"
+    assert respond(_lunch("Salad", 200)).proposed_plan is None
+    assert respond({"summary": "rusak"}).proposed_plan is None
+    assert respond(_PLAN).proposed_plan is None
+    thin = _profile(weight_kg=50, height_cm=175)
+    assert respond(_lunch("Soto ayam", 620), profile=thin).proposed_plan is None
+
+
+def test_chat_blocked_screening_gives_no_advice():
+    import json
+    from app.services import ai_chat
+
+    request = _chat_request(screening={"is_pregnant": True})
+    bad = ai_chat.build_response(
+        request, json.dumps({"reply": "Lakukan squat 3 set", "note": "x", "plan": _lunch("Soto", 600)})
     )
+    assert bad.reply == ai_chat._BLOCKED_REPLY
+    assert bad.note is None and bad.proposed_plan is None
+    fine = ai_chat.build_response(request, json.dumps({"reply": "Yuk siapkan pertanyaan untuk doktermu."}))
+    assert fine.reply.startswith("Yuk")
 
+
+def test_chat_failure_is_an_error_and_not_counted():
+    from unittest.mock import AsyncMock, patch
+    from fastapi.testclient import TestClient
+    from app import limits
+    from app.main import app
+    from app.services import ai_chat
+
+    limits.reset()
     client = TestClient(app)
-    with patch("app.services.ai_chat.chat", new=AsyncMock(return_value=mock_resp)):
-        res = client.post(
-            "/api/v1/chat",
-            json={
-                "message": "Saya lagi sakit lutut kanan",
-                "history": [],
-            },
-        )
-        assert res.status_code == 200
-        data = res.json()
-        assert data["reply"] == "Saya sudah mencatat kondisi Anda."
-        assert data["note"] == "Sakit lutut kanan: hindari squat"
+    with patch("app.services.ai_chat.chat", new=AsyncMock(side_effect=ai_chat.ChatUnavailableError)):
+        for _ in range(15):
+            res = client.post("/api/v1/chat", json={"message": "halo"}, headers={"X-Device-Id": "a"})
+            assert res.status_code == 503
+    assert client.get("/api/v1/chat/history").status_code == 404
 
-    # Test JSON history storage functions directly
-    ai_chat.save_chat_turn(
-        "Halo saya ingin mulai olahraga",
-        "Halo! Semangat olahraganya.",
-        "Mulai bertahap",
-    )
-    history = ai_chat.load_chat_history()
-    assert len(history) >= 1
-    assert history[-1]["user_message"] == "Halo saya ingin mulai olahraga"
-    assert history[-1]["note"] == "Mulai bertahap"
 
-    ai_chat.clear_chat_history()
-    assert len(ai_chat.load_chat_history()) == 0
+def test_guest_plan_limit():
+    from unittest.mock import AsyncMock, patch
+    from fastapi.testclient import TestClient
+    from app import limits
+    from app.main import app
+
+    limits.reset()
+    ai_plan.clear_cache()
+    client = TestClient(app)
+    body = {"profile": _profile().model_dump(mode="json")}
+    plan = DailyPlan.model_validate(_PLAN)
+
+    def post(device, **headers):
+        return client.post("/api/v1/plan", json=body, headers={"X-Device-Id": device, **headers})
+
+    with patch("app.services.ai_plan.generate_plan", new=AsyncMock(side_effect=ai_plan.AIPlanError("x"))):
+        assert post("a").status_code == 502
+    with patch("app.services.ai_plan.generate_plan", new=AsyncMock(return_value=(plan, False))):
+        assert post("a").status_code == 200
+        second = post("a")
+        assert second.status_code == 429 and second.json()["error"] == "guest_limit"
+        assert post("b").status_code == 200
+        with patch("app.limits._verify", return_value=("user-1", 9e12)):
+            assert post("a", Authorization="Bearer t").status_code == 200
+            assert post("a", Authorization="Bearer t").status_code == 200
+        assert post("a", Authorization="Bearer forged").status_code == 429
+    limits.reset()
+
+
+def test_underweight_weight_loss_plan_refused():
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    body = {"profile": _profile(weight_kg=50, height_cm=175).model_dump(mode="json")}
+    res = TestClient(app).post("/api/v1/plan", json=body)
+    assert res.status_code == 409 and res.json()["error"] == "underweight_loss"
 
 
 if __name__ == "__main__":

@@ -11,17 +11,17 @@ import {
   PlusJakartaSans_700Bold,
   useFonts as useJakartaFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
 import { ActivityIndicator, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import { AuthProvider, useAuth } from '@/components/auth-context';
-import { OnboardingProvider } from '@/components/onboarding/onboarding-context';
-import { ProfileProvider } from '@/components/profile-context';
+import { AppDataProvider, useApp } from '@/components/app-data';
 import { useTheme } from '@/hooks/use-theme';
+import { onReminderTap } from '@/lib/reminders';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -48,41 +48,50 @@ export default function RootLayout() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <SafeAreaProvider>
         <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
-        <AuthProvider>
-          <ProfileProvider>
-            <OnboardingProvider>
-              <AnimatedSplashOverlay />
-              <RootNavigator />
-            </OnboardingProvider>
-          </ProfileProvider>
-        </AuthProvider>
+        <AppDataProvider>
+          <AnimatedSplashOverlay />
+          <RootNavigator />
+        </AppDataProvider>
       </SafeAreaProvider>
     </ThemeProvider>
   );
 }
 
 /**
- * Guard navigasi (PRD §7 + perbaikan alur): tiga grup Stack.Protected yang saling
- * eksklusif berdasarkan sesi + status onboarding. `index` tidak masuk grup apa pun —
- * ia selalu tersedia sebagai fallback yang dituju navigator saat sebuah grup berubah
- * guard-nya jadi false (lihat StackRouter.getStateForRouteNamesChange), lalu `index`
- * sendiri memutuskan <Redirect> yang benar (src/app/index.tsx).
+ * Guard navigasi. Akun bersifat opsional, jadi yang menentukan adalah tahap setup:
+ * - onboarding: sampai rencana pertama dilewati (stage 'done')
+ * - aplikasi utama: setelah setup selesai (stage 'ready' atau 'done')
+ * - layar akun: selama belum masuk
  *
- * PENTING: <Stack> baru dipasang setelah `ready` (sesi selesai dimuat). Memasang Stack
- * lebih awal dengan semua guard bernilai false (karena `ready` masih false) membuat
- * expo-router me-resolve URL deep-link awal (mis. reload langsung di /ukuran) TERHADAP
- * keadaan "belum siap" itu — targetnya hilang, dan begitu `ready` jadi true, navigator
- * sudah kadung menetap di `index` lalu <Redirect> ke /beranda, bukan ke URL yang diminta.
- * Menunda pemasangan Stack sampai `ready` membuat deep-link di-resolve sekali saja,
- * terhadap status auth yang sudah benar.
+ * `index` tidak dijaga. Saat layar aktif ditutup guard, navigator kembali ke layar
+ * sebelumnya atau ke `index`, yang lalu mengarahkan ke tempat yang benar.
+ *
+ * PENTING: <Stack> baru dipasang setelah `ready`. Kalau lebih awal, deep link (mis. reload
+ * di /progress) di-resolve terhadap guard yang belum benar dan targetnya hilang.
  */
 export const unstable_settings = {
   anchor: 'index',
 };
 
 function RootNavigator() {
-  const { session, ready, completed } = useAuth();
+  const { data, session, ready } = useApp();
   const theme = useTheme();
+  const reminderOn = ready && !!data.reminder;
+
+  // Pengingat yang diketuk membuka Hari Ini.
+  useEffect(() => {
+    if (!reminderOn) return;
+    let stop = () => {};
+    let active = true;
+    void onReminderTap(() => router.navigate('/hari-ini')).then((unsubscribe) => {
+      if (active) stop = unsubscribe;
+      else unsubscribe();
+    });
+    return () => {
+      active = false;
+      stop();
+    };
+  }, [reminderOn]);
 
   if (!ready) {
     return (
@@ -92,27 +101,25 @@ function RootNavigator() {
     );
   }
 
-  const signedIn = !!session;
-
   return (
     <Stack screenOptions={{ headerShown: false, animation: Platform.OS === 'web' ? 'none' : 'default' }}>
       <Stack.Screen name="index" />
 
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="login" />
-        <Stack.Screen name="registrasi" />
-        <Stack.Screen name="lupa-password" />
-      </Stack.Protected>
-
-      <Stack.Protected guard={signedIn && !completed}>
+      <Stack.Protected guard={data.stage !== 'done'}>
         <Stack.Screen name="onboarding" />
       </Stack.Protected>
 
-      <Stack.Protected guard={signedIn && completed}>
+      <Stack.Protected guard={data.stage !== 'new'}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="pengaturan" />
         <Stack.Screen name="measurement" options={{ presentation: 'fullScreenModal' }} />
-        <Stack.Screen name="active-session" options={{ presentation: 'fullScreenModal' }} />
-        <Stack.Screen name="rencana-hari-ini" options={{ presentation: 'fullScreenModal' }} />
+        <Stack.Screen name="sesi" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={!session}>
+        <Stack.Screen name="login" />
+        <Stack.Screen name="registrasi" />
+        <Stack.Screen name="lupa-password" />
       </Stack.Protected>
     </Stack>
   );

@@ -27,17 +27,17 @@ export default function AppTabs() {
     <Tabs>
       <TabList asChild>
         <CustomTabList>
-          <TabTrigger name="beranda" href="/beranda" asChild>
-            <TabButton icon="monitor_heart">Beranda</TabButton>
-          </TabTrigger>
-          <TabTrigger name="rencana" href="/rencana" asChild>
-            <TabButton icon="assignment">Rencana</TabButton>
+          <TabTrigger name="hari-ini" href="/hari-ini" asChild>
+            <TabButton icon="run">Hari Ini</TabButton>
           </TabTrigger>
           <TabTrigger name="progress" href="/progress" asChild>
-            <TabButton icon="show_chart">Progres</TabButton>
+            <TabButton icon="chart-line">Progres</TabButton>
+          </TabTrigger>
+          <TabTrigger name="coach" href="/coach" asChild>
+            <TabButton icon="chat-outline">Coach</TabButton>
           </TabTrigger>
           <TabTrigger name="profil" href="/profil" asChild>
-            <TabButton icon="account_circle">Profil</TabButton>
+            <TabButton icon="account-circle-outline">Profil</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
@@ -46,15 +46,7 @@ export default function AppTabs() {
   );
 }
 
-type IconKey = 'monitor_heart' | 'assignment' | 'straighten' | 'show_chart' | 'account_circle';
-
-const iconMap: Record<IconKey, React.ComponentProps<typeof MaterialCommunityIcons>['name']> = {
-  monitor_heart: 'heart-pulse',
-  assignment: 'clipboard-list-outline',
-  straighten: 'tape-measure',
-  show_chart: 'chart-line',
-  account_circle: 'account-circle-outline',
-};
+type IconKey = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 export function TabButton({
   children,
@@ -78,7 +70,7 @@ export function TabButton({
       accessibilityLabel={children as string}
       style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
       <MaterialCommunityIcons
-        name={iconMap[icon]}
+        name={icon}
         size={compact ? 22 : 18}
         color={isFocused ? colors.primary : colors.textSecondary}
       />
@@ -180,7 +172,9 @@ const styles = StyleSheet.create({
   tabItem: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    paddingVertical: Spacing.two,
+    minWidth: 44,
+    minHeight: 44,
   },
 });

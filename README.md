@@ -150,8 +150,9 @@ cd backend && python3 tests/test_smoke.py
 - **"Tidak dapat terhubung ke server (URL)"** → backend mati, alamat salah, atau
   beda jaringan. Lihat Bagian 4.
 - **503 `ai_plan_failed`** → `OPENROUTER_API_KEY` belum diisi di `backend/.env`.
-- **429** → model kena rate limit; tunggu, coba lagi (hasil juga di-cache harian).
-- **409 `screening_blocked`** → ada centang pada penyaringan kesehatan di tab Rencana.
+- **429** → batas harian tercapai (tamu: 1 rencana per hari) atau model kena rate limit.
+  Untuk pengujian, naikkan `GUEST_PLAN_LIMIT` di `backend/.env` lalu mulai ulang backend.
+- **409 `screening_blocked`** → jawaban di Profil > Kesehatan mengaktifkan Mode Pantau, jadi rencana AI tidak dibuat.
 
 Detail lengkap: [`Docs.md`](./Docs.md).
 
@@ -159,9 +160,10 @@ Detail lengkap: [`Docs.md`](./Docs.md).
 
 ## 7. Fitur kamera & estimasi tinggi/berat (Gemini)
 
-Alur: aplikasi mengambil foto (kamera atau galeri) → dikirim ke backend →
-backend memanggil Gemini untuk menaksir tinggi (cm) dan berat (kg) → hasilnya
-disimpan ke profil pengguna.
+Alur di aplikasi (Progres > Catat > Ukuran tubuh): foto dari kamera atau galeri →
+dikirim ke backend (`/api/v1/measure`) → Gemini menaksir ukuran tubuh → pengguna
+memeriksa angkanya sebelum disimpan. Endpoint `/api/v1/estimate-body` (tinggi dan
+berat) masih ada di backend, tetapi tidak lagi dipakai aplikasi.
 
 > Kunci Gemini **hanya** hidup di server (`backend/.env`). Tidak pernah dikirim
 > ke aplikasi, tidak pernah masuk bundle JS, dan tidak boleh ditulis di README,

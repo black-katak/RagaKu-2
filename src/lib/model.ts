@@ -1,8 +1,108 @@
 /**
- * Shared domain model types for RagaKu (PRD F1, F3, F6).
+ * Model data RagaKu. Seluruh data pengguna ada di satu objek `AppData`
+ * (disimpan di perangkat, dan disalin ke akun bila pengguna masuk).
  */
-import type { ActivityLevel, Gender, Goal, BmiStandard } from './health';
+import type { DailyPlan, PlanExercise } from './api';
+import { addDays, daysBetween, weekStart } from './dates';
+import { calculateBmi, calculateCalories, type ActivityLevel, type BmiStandard, type Gender, type Goal } from './health';
 
+// --- Jawaban setup -------------------------------------------------------- //
+
+export type MainGoal = 'turun-berat' | 'bentuk-otot' | 'naik-berat' | 'jaga-kebugaran';
+export type Place = 'rumah-tanpa-alat' | 'rumah-dengan-alat' | 'gym';
+export type BodyArea =
+  | 'leher'
+  | 'bahu'
+  | 'punggung'
+  | 'pergelangan-tangan'
+  | 'pinggul'
+  | 'lutut'
+  | 'pergelangan-kaki';
+
+export const GOAL_OPTIONS: { value: MainGoal; label: string; detail: string }[] = [
+  { value: 'turun-berat', label: 'Turun berat badan', detail: 'Makan sedikit di bawah kebutuhan, tetap aktif' },
+  { value: 'bentuk-otot', label: 'Bentuk otot', detail: 'Fokus latihan kekuatan dan protein' },
+  { value: 'naik-berat', label: 'Naik berat badan', detail: 'Makan sedikit di atas kebutuhan' },
+  { value: 'jaga-kebugaran', label: 'Jaga kebugaran', detail: 'Tetap bugar di berat sekarang' },
+];
+
+export const PLACE_OPTIONS: { value: Place; label: string }[] = [
+  { value: 'rumah-tanpa-alat', label: 'Rumah, tanpa alat' },
+  { value: 'rumah-dengan-alat', label: 'Rumah, dengan alat' },
+  { value: 'gym', label: 'Gym' },
+];
+
+export const AREA_OPTIONS: { value: BodyArea; label: string }[] = [
+  { value: 'leher', label: 'Leher' },
+  { value: 'bahu', label: 'Bahu' },
+  { value: 'punggung', label: 'Punggung' },
+  { value: 'pergelangan-tangan', label: 'Pergelangan tangan' },
+  { value: 'pinggul', label: 'Pinggul' },
+  { value: 'lutut', label: 'Lutut' },
+  { value: 'pergelangan-kaki', label: 'Pergelangan kaki' },
+];
+
+export const EQUIPMENT_OPTIONS = ['Dumbbell', 'Resistance band', 'Pull-up bar', 'Kettlebell', 'Matras', 'Barbell', 'Bench'];
+export const SPORT_OPTIONS = ['Renang', 'Lari', 'Sepeda', 'Badminton', 'Basket', 'Futsal', 'Yoga', 'Pilates', 'HIIT', 'Calisthenics'];
+export const MINUTE_OPTIONS = [15, 30, 45, 60];
+
+export interface HealthScreening {
+  isPregnant: boolean;
+  hasChronicIllness: boolean;
+  hasEatingDisorderHistory: boolean;
+}
+
+/** `null` berarti belum dijawab. Tidak ada angka tubuh yang diisi otomatis. */
+export interface Answers {
+  goal: MainGoal | null;
+  age: number | null;
+  screening: HealthScreening | null;
+  injuries: BodyArea[];
+  sex: Gender | null;
+  heightCm: number | null;
+  weightKg: number | null;
+  place: Place | null;
+  daysPerWeek: number | null;
+  minutes: number | null;
+  // Ditanyakan belakangan, di layar hasil atau Profil.
+  targetWeightKg: number | null;
+  equipment: string[];
+  sports: string[];
+  dietNotes: string;
+  /** Hal yang Coach ingat; hanya terisi setelah pengguna menekan Terapkan. */
+  coachNote: string;
+  bmiStandard: BmiStandard;
+}
+
+export const EMPTY_ANSWERS: Answers = {
+  goal: null,
+  age: null,
+  screening: null,
+  injuries: [],
+  sex: null,
+  heightCm: null,
+  weightKg: null,
+  place: null,
+  daysPerWeek: null,
+  minutes: null,
+  targetWeightKg: null,
+  equipment: [],
+  sports: [],
+  dietNotes: '',
+  coachNote: '',
+  bmiStandard: 'asia_pacific',
+};
+
+export const AGE_RANGE = { min: 18, max: 80 };
+export const HEIGHT_RANGE = { min: 120, max: 220 };
+export const WEIGHT_RANGE = { min: 30, max: 250 };
+
+/** Mode Pantau: tidak ada rencana latihan atau target kalori. */
+export function screeningBlocked(s: HealthScreening | null): boolean {
+  return !!s && (s.isPregnant || s.hasChronicIllness || s.hasEatingDisorderHistory);
+}
+
+/** Profil lengkap yang dibutuhkan rumus dan backend. */
 export interface Profile {
   age: number;
   gender: Gender;
@@ -10,63 +110,232 @@ export interface Profile {
   weightKg: number;
   activityLevel: ActivityLevel;
   goal: Goal;
-  dietNotes?: string;
+  dietNotes: string;
   bmiStandard: BmiStandard;
-  targetWeightKg?: number;
-  fitnessGoals?: string[];
-  injuries?: string[];
-  equipment?: string[];
-  preferredActivities?: string[];
-  daysPerWeek?: number;
-  sessionDurationMin?: number;
-  gymMembership?: boolean;
-  chatNote?: string;
 }
 
-/** PRD section 7 screening answers. */
-export interface HealthScreening {
-  isPregnant: boolean;
-  hasChronicIllness: boolean;
-  hasEatingDisorderHistory: boolean;
+/** Frekuensi latihan dipakai sebagai perkiraan tingkat aktivitas untuk rumus kalori. */
+function activityFromDays(days: number): ActivityLevel {
+  if (days <= 1) return 'sedentary';
+  if (days <= 3) return 'light';
+  if (days <= 5) return 'active';
+  return 'very_active';
 }
 
-export function screeningBlocked(s: HealthScreening): boolean {
-  return s.isPregnant || s.hasChronicIllness || s.hasEatingDisorderHistory;
+/** `null` bila ada data wajib yang belum diisi. */
+export function buildProfile(a: Answers): Profile | null {
+  if (!a.goal || a.age == null || !a.sex || a.heightCm == null || a.weightKg == null) return null;
+  if (!a.place || a.daysPerWeek == null || a.minutes == null) return null;
+  const goal: Goal =
+    a.goal === 'turun-berat' ? 'lose' : a.goal === 'jaga-kebugaran' ? 'maintain' : 'gain';
+  return {
+    age: a.age,
+    gender: a.sex,
+    heightCm: a.heightCm,
+    weightKg: a.weightKg,
+    activityLevel: activityFromDays(a.daysPerWeek),
+    goal,
+    dietNotes: a.dietNotes,
+    bmiStandard: a.bmiStandard,
+  };
 }
 
-/** A measurement snapshot, either from a photo (PRD F3) or entered manually. */
+/** Berat kurang tetapi ingin turun berat: target itu tidak ditawarkan. */
+export function unsafeWeightLoss(a: Answers): boolean {
+  return (
+    a.goal === 'turun-berat' &&
+    a.heightCm != null &&
+    a.weightKg != null &&
+    calculateBmi(a.weightKg, a.heightCm) < 18.5
+  );
+}
+
+/** Sidik jari jawaban kesehatan. Rencana hanya berlaku selama nilainya sama. */
+export function healthKey(a: Answers): string {
+  const s = a.screening;
+  return JSON.stringify([
+    s?.isPregnant ?? null,
+    s?.hasChronicIllness ?? null,
+    s?.hasEatingDisorderHistory ?? null,
+    [...a.injuries].sort(),
+  ]);
+}
+
+// --- Catatan harian -------------------------------------------------------- //
+
 export interface MeasurementRecord {
-  date: string; // ISO date
+  date: string;
   waistCm?: number | null;
   hipCm?: number | null;
   armLengthCm?: number | null;
   shoulderWidthCm?: number | null;
   chestCm?: number | null;
-  neckCm?: number | null; // user-entered, needed for US Navy body fat
-  /** Asal angka: dari foto (model CV) atau diisi manual. Default 'photo' untuk record lama. */
+  /** Opsional. Tanpa ini lemak tubuh tidak ditampilkan. */
+  neckCm?: number | null;
   source?: 'photo' | 'manual';
 }
 
-/** A progress log entry (PRD F6). */
-export interface ProgressEntry {
-  date: string; // ISO date
+export interface WeightEntry {
+  date: string;
   weightKg: number;
-  waistCm?: number | null;
 }
 
-export const DEFAULT_PROFILE: Profile = {
-  age: 27,
-  gender: 'male',
-  heightCm: 175,
-  weightKg: 74,
-  activityLevel: 'light',
-  goal: 'lose',
-  dietNotes: '',
-  bmiStandard: 'asia_pacific',
+export type Feedback = 'ringan' | 'pas' | 'berat';
+
+export interface WorkoutRecord {
+  id: string;
+  date: string;
+  exercises: { name: string; seconds: number; skipped: boolean }[];
+  feedback: Feedback | null;
+}
+
+export interface StoredPlan {
+  date: string;
+  healthKey: string;
+  targetCalories: number;
+  proteinG: number;
+  plan: DailyPlan;
+  /** Indeks slot makan yang sudah dimakan. */
+  eaten: number[];
+  /** Area yang dilaporkan sakit hari ini, di luar cedera di profil. */
+  painAreas: BodyArea[];
+}
+
+export interface ActiveSession {
+  date: string;
+  exercises: PlanExercise[];
+  index: number;
+  /** Detik yang sudah berjalan pada gerakan sekarang. */
+  elapsed: number;
+  results: WorkoutRecord['exercises'];
+}
+
+export interface PlanProposal {
+  plan: DailyPlan | null;
+  note: string | null;
+  date: string;
+  healthKey: string;
+  status: 'open' | 'applied';
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  proposal?: PlanProposal;
+}
+
+export interface Reminder {
+  /** 1 = Minggu ... 7 = Sabtu (format expo-notifications). */
+  weekdays: number[];
+  hour: number;
+}
+
+export interface AppData {
+  version: 1;
+  /** new: setup belum selesai. ready: setup selesai, rencana pertama belum dilewati. */
+  stage: 'new' | 'ready' | 'done';
+  setupDate: string | null;
+  answers: Answers;
+  plan: StoredPlan | null;
+  session: ActiveSession | null;
+  workouts: WorkoutRecord[];
+  weights: WeightEntry[];
+  measurements: MeasurementRecord[];
+  chat: ChatMessage[];
+  /** Khusus perangkat ini, tidak ikut disalin ke akun. */
+  reminder: Reminder | null;
+  reminderOffered: boolean;
+  accountOffered: boolean;
+  lastOpen: string | null;
+  /** Tanggal pengguna kembali setelah 3 hari atau lebih. */
+  comebackDate: string | null;
+  /** Tanggal "Tetap mau latihan?" dipilih. */
+  restOverride: string | null;
+  weeklySeen: string | null;
+  remeasureSeen: string | null;
+}
+
+export const EMPTY_DATA: AppData = {
+  version: 1,
+  stage: 'new',
+  setupDate: null,
+  answers: EMPTY_ANSWERS,
+  plan: null,
+  session: null,
+  workouts: [],
+  weights: [],
+  measurements: [],
+  chat: [],
+  reminder: null,
+  reminderOffered: false,
+  accountOffered: false,
+  lastOpen: null,
+  comebackDate: null,
+  restOverride: null,
+  weeklySeen: null,
+  remeasureSeen: null,
 };
 
-export const DEFAULT_SCREENING: HealthScreening = {
-  isPregnant: false,
-  hasChronicIllness: false,
-  hasEatingDisorderHistory: false,
-};
+/** Simpan catatan bertanggal, menimpa catatan di tanggal yang sama. */
+export function upsertByDate<T extends { date: string }>(list: T[], item: T): T[] {
+  return [...list.filter((x) => x.date !== item.date), item].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// --- Keadaan hari ini ------------------------------------------------------ //
+
+/** Rencana hari lain tidak pernah dianggap rencana hari ini. */
+export function todaysPlan(d: AppData, today: string): StoredPlan | null {
+  if (screeningBlocked(d.answers.screening)) return null;
+  return d.plan && d.plan.date === today && d.plan.healthKey === healthKey(d.answers) ? d.plan : null;
+}
+
+/** Rencana lama yang masih aman dipakai: jawaban kesehatan sama dan target kalori masih cocok. */
+export function reusablePlan(d: AppData, today: string): StoredPlan | null {
+  const profile = buildProfile(d.answers);
+  if (!d.plan || d.plan.date === today || d.plan.healthKey !== healthKey(d.answers)) return null;
+  if (!profile || screeningBlocked(d.answers.screening) || unsafeWeightLoss(d.answers)) return null;
+  const target = calculateCalories(profile).targetCalories;
+  return Math.abs(d.plan.targetCalories - target) <= target * 0.15 ? d.plan : null;
+}
+
+/** Jumlah hari latihan pada minggu yang mulai di `monday`. */
+export function workoutDaysInWeek(d: AppData, monday: string): number {
+  const end = addDays(monday, 7);
+  return new Set(d.workouts.filter((w) => w.date >= monday && w.date < end).map((w) => w.date)).size;
+}
+
+/**
+ * Istirahat bila target minggu ini sudah tercapai, atau bila kemarin latihan dan sisa hari
+ * minggu ini masih cukup untuk mencapai target tanpa latihan hari ini.
+ */
+export function isRestDay(d: AppData, today: string): boolean {
+  const monday = weekStart(today);
+  const remaining = (d.answers.daysPerWeek ?? 3) - workoutDaysInWeek(d, monday);
+  if (remaining <= 0) return true;
+  const daysLeft = 7 - daysBetween(monday, today);
+  return d.workouts.some((w) => w.date === addDays(today, -1)) && daysLeft > remaining;
+}
+
+export type DayState = 'pantau' | 'paused' | 'done' | 'rest' | 'ready' | 'empty';
+
+export function dayState(d: AppData, today: string): DayState {
+  if (screeningBlocked(d.answers.screening)) return 'pantau';
+  if (d.session?.date === today) return 'paused';
+  if (d.workouts.some((w) => w.date === today)) return 'done';
+  if (d.restOverride !== today && isRestDay(d, today)) return 'rest';
+  return todaysPlan(d, today) ? 'ready' : 'empty';
+}
+
+export function totalMinutes(exercises: PlanExercise[]): number {
+  return exercises.reduce((sum, e) => sum + e.duration_min, 0);
+}
+
+export function workoutMinutes(w: WorkoutRecord): number {
+  return Math.max(1, Math.round(w.exercises.reduce((sum, e) => sum + e.seconds, 0) / 60));
+}
+
+/** Angka dengan koma desimal, paling banyak satu angka di belakang koma. */
+export function formatNumber(value: number): string {
+  return String(Math.round(value * 10) / 10).replace('.', ',');
+}

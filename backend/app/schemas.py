@@ -268,25 +268,6 @@ class PlanRequest(BaseModel):
 # --------------------------------------------------------------------------- #
 # AI Chat & Notes (OpenRouter / Gemini)
 # --------------------------------------------------------------------------- #
-class ChatMessageWire(BaseModel):
-    role: Literal["user", "assistant", "system"]
-    content: str
-
-
-class ChatRequest(BaseModel):
-    message: str = Field(..., min_length=1, max_length=2000)
-    history: list[ChatMessageWire] = Field(default_factory=list)
-    profile: Optional[Profile] = None
-    measurements: Optional[MeasurementInput] = None
-    fitness_preferences: Optional[FitnessPreferences] = None
-    current_note: Optional[str] = None
-
-
-class ChatResponse(BaseModel):
-    reply: str
-    note: Optional[str] = None
-
-
 class ExerciseItem(BaseModel):
     name: str = Field(..., max_length=120)
     type: str = Field(..., max_length=60)
@@ -312,6 +293,29 @@ class DailyPlan(BaseModel):
     exercises: list[ExerciseItem] = Field(..., min_length=1, max_length=10)
     meals: list[MealSlot] = Field(..., min_length=1, max_length=6)
     tips: list[str] = Field(default_factory=list, max_length=6)
+
+
+class ChatMessageWire(BaseModel):
+    role: Literal["user", "assistant", "system"]
+    content: str
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=2000)
+    history: list[ChatMessageWire] = Field(default_factory=list)
+    profile: Optional[Profile] = None
+    measurements: Optional[MeasurementInput] = None
+    fitness_preferences: Optional[FitnessPreferences] = None
+    current_note: Optional[str] = None
+    screening: HealthScreening = HealthScreening()
+    current_plan: Optional[DailyPlan] = None
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    # Set only when the user should review a change. Nothing is applied here.
+    note: Optional[str] = None
+    proposed_plan: Optional[DailyPlan] = None
 
 
 class PlanResponse(BaseModel):

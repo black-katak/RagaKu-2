@@ -1,0 +1,44 @@
+/**
+ * Tanggal lokal perangkat dalam format YYYY-MM-DD.
+ *
+ * Jangan pakai `toISOString().slice(0, 10)`: itu tanggal UTC, jadi di Indonesia
+ * antara pukul 00.00 dan 07.00 hasilnya masih tanggal kemarin.
+ */
+export function localDate(date: Date = new Date()): string {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
+function parse(date: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d, 12);
+}
+
+export function addDays(date: string, days: number): string {
+  const d = parse(date);
+  d.setDate(d.getDate() + days);
+  return localDate(d);
+}
+
+/** Selisih hari dari `from` ke `to` (positif bila `to` lebih baru). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parse(to).getTime() - parse(from).getTime()) / 86_400_000);
+}
+
+/** Hari Senin pada minggu yang memuat `date`. */
+export function weekStart(date: string): string {
+  return addDays(date, -((parse(date).getDay() + 6) % 7));
+}
+
+const DAYS = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const MONTHS = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+/** "Senin, 7 Desember" */
+export function formatDay(date: string): string {
+  const d = parse(date);
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
+}

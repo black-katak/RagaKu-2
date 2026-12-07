@@ -9,13 +9,9 @@ import Constants from 'expo-constants';
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
-import type {
-  ActivityLevel,
-  BmiStandard,
-  Gender,
-  Goal,
-} from './health';
-import type { HealthScreening, Profile } from './model';
+import type { ActivityLevel, Gender, Goal } from './health';
+import { deviceId, idToken } from './identity';
+import { buildProfile, type Answers, type HealthScreening, type MeasurementRecord, type Profile } from './model';
 
 /**
  * Saat development di perangkat fisik, Expo Go memuat bundle dari komputer ini, jadi
@@ -62,6 +58,14 @@ export const API_BASE_URL = resolveBaseUrl();
 // The server gives each Gemini model 20 seconds and tries two, so a real answer or a clean
 // "busy" error arrives well within this. It only stops the UI from spinning forever.
 const PHOTO_TIMEOUT_MS = 60_000;
+// Rencana bisa memakai dua percobaan OpenRouter lalu Gemini di server.
+const JSON_TIMEOUT_MS = 200_000;
+
+/** Server memakai ini untuk batas harian tamu dan akun. */
+async function identityHeaders(): Promise<Record<string, string>> {
+  const [device, token] = await Promise.all([deviceId(), idToken()]);
+  return { 'X-Device-Id': device, ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+}
 
 // --- wire types (snake_case to match the FastAPI contract) ----------------
 interface WireProfile {
@@ -134,21 +138,6 @@ export interface MeasurementResponse {
   confidence: 'low' | 'medium' | 'high';
   warnings: string[];
   note: string;
-}
-
-export interface BodyEstimateResponse {
-  heightCm: number;
-  weightKg: number;
-  confidence: 'low' | 'medium' | 'high';
-  warnings: string[];
-}
-
-/** snake_case wire shape of `BodyEstimateResult` in backend/app/schemas.py. */
-interface WireBodyEstimate {
-  height_cm: number;
-  weight_kg: number;
-  confidence: 'low' | 'medium' | 'high';
-  warnings?: string[];
 }
 
 export class ApiError extends Error {
@@ -237,15 +226,22 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
       'serialize_failed',
     );
   }
+  const headers = await identityHeaders();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JSON_TIMEOUT_MS);
   let resp: Response;
   try {
     resp = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: payload,
+      signal: controller.signal,
     });
   } catch (e) {
+    if (controller.signal.aborted) throw new ApiError('Server terlalu lama menjawab.', 504);
     throw connectionError(e);
+  } finally {
+    clearTimeout(timer);
   }
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
@@ -260,12 +256,14 @@ async function postJson<T>(path: string, body: unknown): Promise<T> {
 
 /** POST a multipart form with a photo, giving up after `PHOTO_TIMEOUT_MS`. */
 async function postPhoto<T>(path: string, form: FormData, failureMessage: string): Promise<T> {
+  const headers = await identityHeaders();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), PHOTO_TIMEOUT_MS);
   let resp: Response;
   try {
     resp = await fetch(`${API_BASE_URL}${path}`, {
       method: 'POST',
+      headers,
       body: form,
       signal: controller.signal,
     });
@@ -297,127 +295,99 @@ async function postPhoto<T>(path: string, form: FormData, failureMessage: string
   return data as T;
 }
 
-export interface PlanMeasurementWire {
-  waist_cm?: number | null;
-  hip_cm?: number | null;
-  chest_cm?: number | null;
-  shoulder_width_cm?: number | null;
-  arm_length_cm?: number | null;
-  neck_cm?: number | null;
-  body_fat_percent?: number | null;
-  whtr?: number | null;
-  whr?: number | null;
-  source?: string | null;
+function wireScreening(s: HealthScreening | null) {
+  return {
+    is_pregnant: s?.isPregnant ?? false,
+    has_chronic_illness: s?.hasChronicIllness ?? false,
+    has_eating_disorder_history: s?.hasEatingDisorderHistory ?? false,
+  };
 }
 
-export interface PlanFitnessPreferencesWire {
-  target_weight_kg?: number | null;
-  fitness_goals?: string[];
-  injuries?: string[];
-  equipment?: string[];
-  preferred_activities?: string[];
-  days_per_week?: number | null;
-  session_duration_min?: number | null;
-  gym_membership?: boolean | null;
+function wireEquipment(a: Answers): string[] {
+  if (a.place === 'gym') return ['gym lengkap'];
+  if (a.place === 'rumah-dengan-alat') {
+    return ['berat badan sendiri', ...(a.equipment.length ? a.equipment : ['alat rumahan sederhana'])];
+  }
+  return ['berat badan sendiri, tanpa alat'];
 }
 
-export interface PlanOptions {
-  measurements?: PlanMeasurementWire | null;
-  fitnessPreferences?: PlanFitnessPreferencesWire | null;
-  chatNote?: string | null;
-  preferences?: string | null;
+function wirePreferences(a: Answers) {
+  return {
+    target_weight_kg: a.targetWeightKg,
+    fitness_goals: a.goal ? [a.goal] : [],
+    injuries: a.injuries,
+    equipment: wireEquipment(a),
+    preferred_activities: a.sports,
+    days_per_week: a.daysPerWeek,
+    session_duration_min: a.minutes,
+    gym_membership: a.place === 'gym',
+  };
 }
 
-export interface ChatMessageItem {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
+function wireMeasurements(m: MeasurementRecord | null, p: Profile) {
+  if (!m) return null;
+  const ratio = (top?: number | null, bottom?: number | null) =>
+    top && bottom ? Math.round((top / bottom) * 1000) / 1000 : null;
+  return {
+    waist_cm: m.waistCm ?? null,
+    hip_cm: m.hipCm ?? null,
+    chest_cm: m.chestCm ?? null,
+    shoulder_width_cm: m.shoulderWidthCm ?? null,
+    arm_length_cm: m.armLengthCm ?? null,
+    neck_cm: m.neckCm ?? null,
+    whtr: ratio(m.waistCm, p.heightCm),
+    whr: ratio(m.waistCm, m.hipCm),
+    source: m.source ?? 'photo',
+  };
 }
 
 export interface ChatResponse {
   reply: string;
   note?: string | null;
+  /** Terisi hanya bila pengguna meminta perubahan. Belum berlaku sampai Terapkan. */
+  proposed_plan?: DailyPlan | null;
 }
 
 export const api = {
   async chat(payload: {
     message: string;
-    history?: ChatMessageItem[];
-    profile?: Profile;
-    measurements?: PlanMeasurementWire | null;
-    fitnessPreferences?: PlanFitnessPreferencesWire | null;
-    currentNote?: string | null;
+    history: { role: 'user' | 'assistant'; content: string }[];
+    answers: Answers;
+    plan: DailyPlan | null;
   }): Promise<ChatResponse> {
+    const { answers } = payload;
+    const profile = buildProfile(answers);
     return postJson<ChatResponse>('/api/v1/chat', {
       message: payload.message,
-      history: payload.history ?? [],
-      profile: payload.profile ? toWireProfile(payload.profile) : null,
-      measurements: payload.measurements ?? null,
-      fitness_preferences: payload.fitnessPreferences ?? null,
-      current_note: payload.currentNote ?? null,
+      history: payload.history,
+      screening: wireScreening(answers.screening),
+      profile: profile ? toWireProfile(profile) : null,
+      fitness_preferences: wirePreferences(answers),
+      current_note: answers.coachNote || null,
+      current_plan: payload.plan,
     });
-  },
-
-  async healthSummary(profile: Profile, standard: BmiStandard) {
-    return postJson<unknown>(
-      `/api/v1/health-summary?standard=${standard}`,
-      { profile: toWireProfile(profile), screening: {} },
-    );
   },
 
   async plan(
+    answers: Answers,
     profile: Profile,
-    screening: HealthScreening,
-    options?: PlanOptions | string,
+    options: { measurement: MeasurementRecord | null; minutes: number; preferences: string | null },
   ): Promise<PlanResponse> {
-    const isString = typeof options === 'string';
-    const prefs = isString ? options : options?.preferences;
-    const measurements = !isString ? options?.measurements : undefined;
-    const fitnessPreferences = !isString ? options?.fitnessPreferences : undefined;
-    const chatNote = (!isString ? options?.chatNote : undefined) ?? profile.chatNote ?? null;
-
     return postJson<PlanResponse>('/api/v1/plan', {
       profile: toWireProfile(profile),
-      screening: {
-        is_pregnant: screening.isPregnant,
-        has_chronic_illness: screening.hasChronicIllness,
-        has_eating_disorder_history: screening.hasEatingDisorderHistory,
-      },
-      measurements: measurements || null,
-      fitness_preferences: fitnessPreferences || null,
-      chat_note: chatNote,
-      preferences: prefs || null,
+      screening: wireScreening(answers.screening),
+      measurements: wireMeasurements(options.measurement, profile),
+      fitness_preferences: { ...wirePreferences(answers), session_duration_min: options.minutes },
+      chat_note: answers.coachNote || null,
+      preferences: options.preferences,
     });
   },
 
-  async measure(
-    photoUri: string,
-    heightCm: number,
-    gender: Gender,
-  ): Promise<MeasurementResponse> {
+  async measure(photoUri: string, heightCm: number, gender: Gender): Promise<MeasurementResponse> {
     const form = new FormData();
     form.append('height_cm', String(heightCm));
     form.append('gender', gender);
     await appendPhoto(form, photoUri);
     return postPhoto<MeasurementResponse>('/api/v1/measure', form, 'Pengukuran gagal.');
-  },
-
-  async estimateBody(photoUri: string): Promise<BodyEstimateResponse> {
-    const form = new FormData();
-    await appendPhoto(form, photoUri);
-    const wire = await postPhoto<WireBodyEstimate>('/api/v1/estimate-body', form, 'Estimasi gagal.');
-    return {
-      heightCm: wire.height_cm,
-      weightKg: wire.weight_kg,
-      confidence: wire.confidence,
-      warnings: wire.warnings ?? [],
-    };
-  },
-
-  async deleteServerData() {
-    try {
-      await fetch(`${API_BASE_URL}/api/v1/data`, { method: 'DELETE' });
-    } catch {
-      // Server-side cache is best-effort; local wipe is authoritative.
-    }
   },
 };

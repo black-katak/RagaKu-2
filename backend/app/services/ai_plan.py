@@ -289,11 +289,8 @@ def validate_plan(raw: dict[str, Any]) -> DailyPlan:
     return DailyPlan.model_validate(raw)
 
 
-async def generate_plan(
-    settings: Settings, request: PlanRequest, targets: CalorieTargets
-) -> tuple[DailyPlan, bool]:
-    """Return (plan, cached). Raises AIPlanError on unrecoverable failure."""
-    key = cache_key(
+def _request_key(request: PlanRequest, targets: CalorieTargets) -> str:
+    return cache_key(
         request.profile,
         targets,
         request.preferences,
@@ -301,10 +298,23 @@ async def generate_plan(
         request.fitness_preferences,
         request.chat_note,
     )
+
+
+def cached_plan(request: PlanRequest, targets: CalorieTargets) -> DailyPlan | None:
+    """Today's plan for an identical request, if one was already made."""
+    hit = _PLAN_CACHE.get(_request_key(request, targets))
+    return hit[1] if hit and hit[0] == _today_iso() else None
+
+
+async def generate_plan(
+    settings: Settings, request: PlanRequest, targets: CalorieTargets
+) -> tuple[DailyPlan, bool]:
+    """Return (plan, cached). Raises AIPlanError on unrecoverable failure."""
+    hit = cached_plan(request, targets)
+    if hit:
+        return hit, True
+    key = _request_key(request, targets)
     today = _today_iso()
-    hit = _PLAN_CACHE.get(key)
-    if hit and hit[0] == today:
-        return hit[1], True
 
     user_prompt = build_user_prompt(
         request.profile,
