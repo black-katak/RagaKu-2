@@ -9,7 +9,7 @@ import { TextLink } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import type { PlanExercise } from '@/lib/api';
 import { avoidAreas, makeEasier, shorten, swapExercise } from '@/lib/exercises';
-import { totalMinutes, type BodyArea, type StoredPlan } from '@/lib/model';
+import { patchDay, totalMinutes, type BodyArea, type StoredPlan } from '@/lib/model';
 
 /** Sesuaikan latihan hari ini tanpa mengetik. Semuanya dihitung di ponsel, jadi jalan offline. */
 export function AdjustSheet({ visible, plan, onClose }: { visible: boolean; plan: StoredPlan; onClose: () => void }) {
@@ -27,7 +27,14 @@ export function AdjustSheet({ visible, plan, onClose }: { visible: boolean; plan
   };
 
   const save = (next: PlanExercise[], done: string, painAreas: BodyArea[] = plan.painAreas) => {
-    update((d) => (d.plan ? { ...d, plan: { ...d.plan, painAreas, plan: { ...d.plan.plan, exercises: next } } } : d));
+    update((d) =>
+      patchDay(d, plan.date, (p) => ({
+        ...p,
+        painAreas,
+        plan: { ...p.plan, exercises: next },
+        done: next.length === p.plan.exercises.length ? p.done : [],
+      })),
+    );
     setView('menu');
     setAreas([]);
     setMessage(done);

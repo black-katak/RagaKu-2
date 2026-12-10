@@ -276,6 +276,9 @@ class ExerciseItem(BaseModel):
     type: str = Field(..., max_length=60)
     duration_min: int = Field(..., ge=1, le=240)
     intensity: Literal["ringan", "sedang", "tinggi"]
+    # Hanya untuk latihan kekuatan, mis. 3 x 12. Pemanasan dan kardio memakai menit.
+    sets: Optional[int] = Field(default=None, ge=1, le=10)
+    reps: Optional[int] = Field(default=None, ge=1, le=100)
 
 
 class MealItem(BaseModel):
@@ -298,6 +301,12 @@ class DailyPlan(BaseModel):
     tips: list[str] = Field(default_factory=list, max_length=6)
 
 
+class CurrentPlan(DailyPlan):
+    """Rencana hari ini yang dikirim ke Coach. Hari istirahat tidak punya gerakan."""
+
+    exercises: list[ExerciseItem] = Field(default_factory=list, max_length=10)
+
+
 class ChatMessageWire(BaseModel):
     role: Literal["user", "assistant", "system"]
     content: str
@@ -311,7 +320,7 @@ class ChatRequest(BaseModel):
     fitness_preferences: Optional[FitnessPreferences] = None
     current_note: Optional[str] = None
     screening: HealthScreening = HealthScreening()
-    current_plan: Optional[DailyPlan] = None
+    current_plan: Optional[CurrentPlan] = None
 
 
 class ChatResponse(BaseModel):
@@ -326,6 +335,53 @@ class PlanResponse(BaseModel):
     target_calories: int
     protein_g: int
     plan: DailyPlan
+    cached: bool = False
+
+
+# --------------------------------------------------------------------------- #
+# Rencana mingguan: 7 hari mulai hari ini (hari 0).
+# --------------------------------------------------------------------------- #
+class WeekWorkout(BaseModel):
+    day: int = Field(..., ge=0, le=6)
+    focus: str = Field(..., max_length=30)
+    exercises: list[ExerciseItem] = Field(..., min_length=1, max_length=10)
+
+
+class WeekWorkouts(BaseModel):
+    """Jawaban AI untuk latihan seminggu."""
+
+    summary: str = Field(..., max_length=400)
+    days: list[WeekWorkout] = Field(..., min_length=1, max_length=7)
+
+
+class WeekMealDay(BaseModel):
+    day: int = Field(..., ge=0, le=6)
+    meals: list[MealSlot] = Field(..., min_length=1, max_length=6)
+
+
+class WeekMeals(BaseModel):
+    """Jawaban AI untuk menu beberapa hari."""
+
+    days: list[WeekMealDay] = Field(..., min_length=1, max_length=7)
+
+
+class WeekDay(BaseModel):
+    day: int = Field(..., ge=0, le=6)
+    rest: bool
+    focus: str
+    exercises: list[ExerciseItem]
+    meals: list[MealSlot]
+
+
+class WeeklyPlan(BaseModel):
+    summary: str
+    days: list[WeekDay] = Field(..., min_length=7, max_length=7)
+
+
+class WeekPlanResponse(BaseModel):
+    target_calories: int
+    protein_g: int
+    plan: WeeklyPlan
     cached: bool = False
 
 

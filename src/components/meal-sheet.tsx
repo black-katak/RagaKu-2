@@ -9,7 +9,7 @@ import { PillButton } from '@/components/ui/pill-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Spacing } from '@/constants/theme';
 import { api, ApiError, type PlanMealSlot } from '@/lib/api';
-import type { StoredPlan } from '@/lib/model';
+import { patchDay, type StoredPlan } from '@/lib/model';
 
 /** Detail satu menu, dan pengganti dengan kalori serupa. */
 export function MealSheet({ plan, index, onClose }: { plan: StoredPlan; index: number; onClose: () => void }) {
@@ -53,16 +53,11 @@ export function MealSheet({ plan, index, onClose }: { plan: StoredPlan; index: n
   const apply = () => {
     if (!option) return;
     update((d) =>
-      d.plan?.date === plan.date
-        ? {
-            ...d,
-            plan: {
-              ...d.plan,
-              eaten: d.plan.eaten.filter((i) => i !== index),
-              plan: { ...d.plan.plan, meals: d.plan.plan.meals.map((m, i) => (i === index ? option : m)) },
-            },
-          }
-        : d,
+      patchDay(d, plan.date, (p) => ({
+        ...p,
+        eaten: p.eaten.filter((i) => i !== index),
+        plan: { ...p.plan, meals: p.plan.meals.map((m, i) => (i === index ? option : m)) },
+      })),
     );
     onClose();
   };

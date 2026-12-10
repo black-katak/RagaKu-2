@@ -2,8 +2,8 @@
  * Model data RagaKu. Seluruh data pengguna ada di satu objek `AppData`
  * (disimpan di perangkat, dan disalin ke akun bila pengguna masuk).
  */
-import type { DailyPlan, PlanExercise } from './api';
-import { addDays, daysBetween, weekStart } from './dates';
+import type { DailyPlan, PlanExercise, PlanMealSlot } from './api';
+import { addDays } from './dates';
 import { calculateBmi, calculateCalories, type ActivityLevel, type BmiStandard, type Gender, type Goal } from './health';
 
 // --- Jawaban setup -------------------------------------------------------- //
@@ -200,15 +200,41 @@ export interface WorkoutRecord {
   feedback: Feedback | null;
 }
 
+/** Satu hari di rencana mingguan. Tanpa gerakan berarti hari istirahat. */
+export interface WeekDay {
+  date: string;
+  /** Mis. "Tubuh atas", "Kaki", "Istirahat". */
+  focus: string;
+  exercises: PlanExercise[];
+  meals: PlanMealSlot[];
+  /** Indeks gerakan yang sudah dicentang. */
+  done: number[];
+  /** Indeks slot makan yang sudah dimakan. */
+  eaten: number[];
+  /** Area yang dilaporkan sakit hari itu, di luar cedera di profil. */
+  painAreas: BodyArea[];
+}
+
+/** Rencana 7 hari, mulai hari rencana dibuat. */
+export interface StoredWeek {
+  start: string;
+  healthKey: string;
+  targetCalories: number;
+  proteinG: number;
+  summary: string;
+  days: WeekDay[];
+}
+
+/** Satu hari dari rencana mingguan, dalam bentuk yang dipakai layar latihan, Coach, dan menu. */
 export interface StoredPlan {
   date: string;
   healthKey: string;
   targetCalories: number;
   proteinG: number;
+  focus: string;
   plan: DailyPlan;
-  /** Indeks slot makan yang sudah dimakan. */
+  done: number[];
   eaten: number[];
-  /** Area yang dilaporkan sakit hari ini, di luar cedera di profil. */
   painAreas: BodyArea[];
 }
 
@@ -248,7 +274,7 @@ export interface AppData {
   stage: 'new' | 'ready' | 'done';
   setupDate: string | null;
   answers: Answers;
-  plan: StoredPlan | null;
+  week: StoredWeek | null;
   session: ActiveSession | null;
   workouts: WorkoutRecord[];
   weights: WeightEntry[];
@@ -261,8 +287,6 @@ export interface AppData {
   lastOpen: string | null;
   /** Tanggal pengguna kembali setelah 3 hari atau lebih. */
   comebackDate: string | null;
-  /** Tanggal "Tetap mau latihan?" dipilih. */
-  restOverride: string | null;
   weeklySeen: string | null;
   remeasureSeen: string | null;
 }
@@ -272,7 +296,7 @@ export const EMPTY_DATA: AppData = {
   stage: 'new',
   setupDate: null,
   answers: EMPTY_ANSWERS,
-  plan: null,
+  week: null,
   session: null,
   workouts: [],
   weights: [],
@@ -283,7 +307,6 @@ export const EMPTY_DATA: AppData = {
   accountOffered: false,
   lastOpen: null,
   comebackDate: null,
-  restOverride: null,
   weeklySeen: null,
   remeasureSeen: null,
 };
@@ -295,19 +318,89 @@ export function upsertByDate<T extends { date: string }>(list: T[], item: T): T[
 
 // --- Keadaan hari ini ------------------------------------------------------ //
 
-/** Rencana hari lain tidak pernah dianggap rencana hari ini. */
-export function todaysPlan(d: AppData, today: string): StoredPlan | null {
-  if (screeningBlocked(d.answers.screening)) return null;
-  return d.plan && d.plan.date === today && d.plan.healthKey === healthKey(d.answers) ? d.plan : null;
+/** Rencana mingguan yang berlaku hari ini: mencakup hari ini dan jawaban kesehatannya masih sama. */
+export function currentWeek(d: AppData, today: string): StoredWeek | null {
+  const w = d.week;
+  if (!w || screeningBlocked(d.answers.screening) || w.healthKey !== healthKey(d.answers)) return null;
+  return w.days.some((day) => day.date === today) ? w : null;
 }
 
-/** Rencana lama yang masih aman dipakai: jawaban kesehatan sama dan target kalori masih cocok. */
-export function reusablePlan(d: AppData, today: string): StoredPlan | null {
+/** Rencana satu hari dari minggu yang berlaku. */
+export function dayPlan(d: AppData, today: string, date: string): StoredPlan | null {
+  const w = currentWeek(d, today);
+  const day = w?.days.find((x) => x.date === date);
+  if (!w || !day) return null;
+  return {
+    date,
+    healthKey: w.healthKey,
+    targetCalories: w.targetCalories,
+    proteinG: w.proteinG,
+    focus: day.focus,
+    plan: { summary: w.summary, exercises: day.exercises, meals: day.meals, tips: [] },
+    done: day.done,
+    eaten: day.eaten,
+    painAreas: day.painAreas,
+  };
+}
+
+/** Rencana hari lain tidak pernah dianggap rencana hari ini. */
+export function todaysPlan(d: AppData, today: string): StoredPlan | null {
+  return dayPlan(d, today, today);
+}
+
+/** Ubah satu hari di rencana mingguan lewat bentuk `StoredPlan`-nya. */
+export function patchDay(d: AppData, date: string, change: (p: StoredPlan) => StoredPlan): AppData {
+  const w = d.week;
+  const day = w?.days.find((x) => x.date === date);
+  if (!w || !day) return d;
+  const before: StoredPlan = {
+    date,
+    healthKey: w.healthKey,
+    targetCalories: w.targetCalories,
+    proteinG: w.proteinG,
+    focus: day.focus,
+    plan: { summary: w.summary, exercises: day.exercises, meals: day.meals, tips: [] },
+    done: day.done,
+    eaten: day.eaten,
+    painAreas: day.painAreas,
+  };
+  const p = change(before);
+  if (p === before) return d;
+  const next: WeekDay = {
+    ...day,
+    exercises: p.plan.exercises,
+    meals: p.plan.meals,
+    done: p.done,
+    eaten: p.eaten,
+    painAreas: p.painAreas,
+  };
+  return { ...d, week: { ...w, days: w.days.map((x) => (x.date === date ? next : x)) } };
+}
+
+/** Rencana lama yang masih aman dipakai lagi: jawaban kesehatan sama dan target kalori masih cocok. */
+export function reusableWeek(d: AppData, today: string): StoredWeek | null {
   const profile = buildProfile(d.answers);
-  if (!d.plan || d.plan.date === today || d.plan.healthKey !== healthKey(d.answers)) return null;
+  const w = d.week;
+  if (!w || currentWeek(d, today) || w.healthKey !== healthKey(d.answers)) return null;
   if (!profile || screeningBlocked(d.answers.screening) || unsafeWeightLoss(d.answers)) return null;
   const target = calculateCalories(profile).targetCalories;
-  return Math.abs(d.plan.targetCalories - target) <= target * 0.15 ? d.plan : null;
+  return Math.abs(w.targetCalories - target) <= target * 0.15 ? w : null;
+}
+
+/** Salin rencana lama ke 7 hari mulai `today`, dengan centang dikosongkan. */
+export function restartWeek(w: StoredWeek, today: string): StoredWeek {
+  return {
+    ...w,
+    start: today,
+    days: w.days.map((day, i) => ({ ...day, date: addDays(today, i), done: [], eaten: [], painAreas: [] })),
+  };
+}
+
+/** Jumlah yang sudah dicentang dari yang direncanakan: gerakan di hari latihan, makan di hari istirahat. */
+export function dayProgress(day: WeekDay): { done: number; total: number } {
+  return day.exercises.length > 0
+    ? { done: day.done.length, total: day.exercises.length }
+    : { done: day.eaten.length, total: day.meals.length };
 }
 
 /** Jumlah hari latihan pada minggu yang mulai di `monday`. */
@@ -316,26 +409,15 @@ export function workoutDaysInWeek(d: AppData, monday: string): number {
   return new Set(d.workouts.filter((w) => w.date >= monday && w.date < end).map((w) => w.date)).size;
 }
 
-/**
- * Istirahat bila target minggu ini sudah tercapai, atau bila kemarin latihan dan sisa hari
- * minggu ini masih cukup untuk mencapai target tanpa latihan hari ini.
- */
-export function isRestDay(d: AppData, today: string): boolean {
-  const monday = weekStart(today);
-  const remaining = (d.answers.daysPerWeek ?? 3) - workoutDaysInWeek(d, monday);
-  if (remaining <= 0) return true;
-  const daysLeft = 7 - daysBetween(monday, today);
-  return d.workouts.some((w) => w.date === addDays(today, -1)) && daysLeft > remaining;
-}
-
 export type DayState = 'pantau' | 'paused' | 'done' | 'rest' | 'ready' | 'empty';
 
 export function dayState(d: AppData, today: string): DayState {
   if (screeningBlocked(d.answers.screening)) return 'pantau';
   if (d.session?.date === today) return 'paused';
   if (d.workouts.some((w) => w.date === today)) return 'done';
-  if (d.restOverride !== today && isRestDay(d, today)) return 'rest';
-  return todaysPlan(d, today) ? 'ready' : 'empty';
+  const plan = todaysPlan(d, today);
+  if (!plan) return 'empty';
+  return plan.plan.exercises.length > 0 ? 'ready' : 'rest';
 }
 
 export function totalMinutes(exercises: PlanExercise[]): number {

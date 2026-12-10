@@ -20,7 +20,7 @@ export default function RencanaPertamaScreen() {
       <Screen title="Rencana pertamamu" backTo="/onboarding/hasil">
         <PlanJobStatus />
         {planJob.status === 'idle' ? (
-          <PillButton label="Buat rencana pertamaku" onPress={() => void generatePlan()} />
+          <PillButton label="Buat rencana mingguanku" onPress={() => void generatePlan()} />
         ) : null}
         <TextLink label="Buka Hari Ini" onPress={() => leaveSetup(update)} />
       </Screen>
@@ -39,7 +39,7 @@ export default function RencanaPertamaScreen() {
         variant="outline"
         onPress={() => (session ? leaveSetup(update) : router.push('/registrasi'))}
       />
-      <ExerciseCard exercises={plan.plan.exercises} />
+      <ExerciseCard title={`Latihan hari ini, ${plan.focus}`} exercises={plan.plan.exercises} />
     </Screen>
   );
 }

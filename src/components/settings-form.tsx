@@ -13,7 +13,7 @@ type SettingsFormProps = {
   children: (draft: Answers, change: (patch: Partial<Answers>) => void) => ReactNode;
 };
 
-/** Ubah jawaban lewat draf, simpan, lalu tawarkan memperbarui rencana hari ini. */
+/** Ubah jawaban lewat draf, simpan, lalu tawarkan memperbarui rencana minggu ini. */
 export function SettingsForm({ title, isValid, children }: SettingsFormProps) {
   const { data, today, update, generatePlan } = useApp();
   const [draft, setDraft] = useState(data.answers);
@@ -43,8 +43,8 @@ export function SettingsForm({ title, isValid, children }: SettingsFormProps) {
       <PillButton label="Simpan" disabled={!isValid(draft)} onPress={save} />
       <ConfirmDialog
         visible={asking}
-        title="Perbarui rencana hari ini?"
-        message="Perubahanmu sudah tersimpan. Rencana yang sekarang tetap dipakai sampai yang baru siap."
+        title="Perbarui rencana minggu ini?"
+        message="Perubahanmu sudah tersimpan. Rencana baru berlaku 7 hari mulai hari ini; yang sekarang tetap dipakai sampai yang baru siap."
         confirmLabel="Perbarui"
         cancelLabel="Besok saja"
         onCancel={close}

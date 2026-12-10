@@ -164,7 +164,7 @@ export default function HasilScreen() {
       <Disclaimer text="Angka ini perkiraan, bukan saran medis." />
       <View style={styles.spacer} />
       <PillButton
-        label={plan ? 'Lihat rencanaku' : 'Buat rencana pertamaku'}
+        label={plan ? 'Lihat rencanaku' : 'Buat rencana mingguanku'}
         onPress={() => {
           // Target yang tampil di layar ikut disimpan, walau penggesernya tidak disentuh.
           if (target != null && answers.targetWeightKg !== target) setAnswers({ targetWeightKg: target });

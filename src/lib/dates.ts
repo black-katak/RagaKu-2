@@ -42,3 +42,25 @@ export function formatDay(date: string): string {
   const d = parse(date);
   return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
+
+const SHORT_DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+/** "Sen" */
+export function shortDay(date: string): string {
+  return SHORT_DAYS[parse(date).getDay()];
+}
+
+/** Tanggal saja, mis. 8. */
+export function dayOfMonth(date: string): number {
+  return parse(date).getDate();
+}
+
+/** "8 sampai 14 Desember", atau "29 Desember sampai 4 Januari" bila beda bulan. */
+export function formatRange(from: string, to: string): string {
+  const a = parse(from);
+  const b = parse(to);
+  const end = `${b.getDate()} ${MONTHS[b.getMonth()]}`;
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()} sampai ${end}`
+    : `${a.getDate()} ${MONTHS[a.getMonth()]} sampai ${end}`;
+}

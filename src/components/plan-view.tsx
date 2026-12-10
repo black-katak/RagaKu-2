@@ -11,7 +11,7 @@ import { TextLink } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PlanExercise, PlanMealSlot } from '@/lib/api';
-import { reusablePlan, todaysPlan, totalMinutes } from '@/lib/model';
+import { currentWeek, reusableWeek, totalMinutes } from '@/lib/model';
 
 export function mealCalories(meal: PlanMealSlot) {
   return Math.round(meal.items.reduce((sum, item) => sum + item.calories, 0));
@@ -34,7 +34,7 @@ export function ExerciseCard({ exercises, title = 'Latihan' }: { exercises: Plan
               Intensitas {e.intensity}
             </ThemedText>
           </View>
-          <ThemedText type="small">{e.duration_min} menit</ThemedText>
+          <ThemedText type="small">{e.sets && e.reps ? `${e.sets} x ${e.reps}` : `${e.duration_min} menit`}</ThemedText>
         </View>
       ))}
     </Card>
@@ -109,8 +109,8 @@ export function PlanJobStatus() {
   if (planJob.status === 'loading') {
     return (
       <Notice
-        title="Menyusun rencanamu"
-        message="Coach memilih gerakan yang aman dan menu sesuai targetmu. Ini bisa memakan waktu sekitar satu menit. Kamu boleh pindah layar, prosesnya tetap jalan.">
+        title="Menyusun rencana minggu ini"
+        message="Coach menyusun latihan dan menu 7 hari sesuai targetmu. Ini bisa memakan waktu sekitar dua menit. Kamu boleh pindah layar, prosesnya tetap jalan.">
         <PillButton label="Menyusun" loading />
       </Notice>
     );
@@ -123,8 +123,8 @@ export function PlanJobStatus() {
         ) : (
           <PillButton label="Coba lagi" onPress={() => void generatePlan()} />
         )}
-        {reusablePlan(data, today) ? <TextLink label="Pakai rencana terakhir" onPress={reusePlan} /> : null}
-        {todaysPlan(data, today) ? <TextLink label="Tetap pakai rencana sekarang" onPress={reusePlan} /> : null}
+        {reusableWeek(data, today) ? <TextLink label="Pakai rencana terakhir" onPress={reusePlan} /> : null}
+        {currentWeek(data, today) ? <TextLink label="Tetap pakai rencana sekarang" onPress={reusePlan} /> : null}
       </Notice>
     );
   }

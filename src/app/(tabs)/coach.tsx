@@ -18,7 +18,7 @@ import { BottomTabInset, FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type DailyPlan } from '@/lib/api';
 import { avoidAreas } from '@/lib/exercises';
-import { healthKey, screeningBlocked, todaysPlan, type AppData, type ChatMessage } from '@/lib/model';
+import { healthKey, patchDay, screeningBlocked, todaysPlan, type AppData, type ChatMessage } from '@/lib/model';
 
 const MAX_MESSAGES = 40;
 
@@ -27,9 +27,9 @@ function newId() {
 }
 
 /** Gerakan usulan AI selalu disaring ulang terhadap cedera dan sakit hari ini. */
-function safePlan(d: AppData, plan: DailyPlan): DailyPlan {
+function safePlan(d: AppData, plan: DailyPlan, today: string): DailyPlan {
   // Satu kali saring untuk cedera dan sakit hari ini, supaya pengganti aman untuk keduanya.
-  const pain = d.plan?.painAreas ?? [];
+  const pain = todaysPlan(d, today)?.painAreas ?? [];
   return { ...plan, exercises: avoidAreas(plan.exercises, [...d.answers.injuries, ...pain], pain.length > 0) };
 }
 
@@ -210,7 +210,7 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
   const { data, today, update } = useApp();
   const proposal = message.proposal;
   const current = todaysPlan(data, today)?.plan;
-  const next = proposal?.plan ? safePlan(data, proposal.plan) : null;
+  const next = proposal?.plan ? safePlan(data, proposal.plan, today) : null;
   const movesChanged = !!next && JSON.stringify(next.exercises) !== JSON.stringify(current?.exercises);
   const meals = next?.meals.filter((m, i) => JSON.stringify(m) !== JSON.stringify(current?.meals[i])) ?? [];
   const inWorkout = movesChanged && data.session?.date === today;
@@ -219,14 +219,19 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
     update((d) => {
       if (!proposal || !isOpen(d, message, today)) return d;
       const old = todaysPlan(d, today);
-      const plan = proposal.plan && old ? safePlan(d, proposal.plan) : null;
+      const plan = proposal.plan && old ? safePlan(d, proposal.plan, today) : null;
+      const withPlan =
+        plan && old
+          ? patchDay(d, today, (p) => ({
+              ...p,
+              plan,
+              done: JSON.stringify(plan.exercises) === JSON.stringify(p.plan.exercises) ? p.done : [],
+              eaten: p.eaten.filter((i) => JSON.stringify(plan.meals[i]) === JSON.stringify(p.plan.meals[i])),
+            }))
+          : d;
       return {
-        ...d,
+        ...withPlan,
         answers: proposal.note ? { ...d.answers, coachNote: proposal.note } : d.answers,
-        plan:
-          plan && old
-            ? { ...old, plan, eaten: old.eaten.filter((i) => JSON.stringify(plan.meals[i]) === JSON.stringify(old.plan.meals[i])) }
-            : d.plan,
         chat: d.chat.map((m) => (m.id === message.id ? { ...m, proposal: { ...proposal, status: 'applied' as const } } : m)),
       };
     });

@@ -26,7 +26,7 @@ import { AppState } from 'react-native';
 import { AppContext } from '@/components/app-context';
 import { ApiError, api } from '@/lib/api';
 import { deleteCloud, loadCloud, saveCloud, type CloudCopy } from '@/lib/cloud';
-import { daysBetween, localDate } from '@/lib/dates';
+import { addDays, daysBetween, localDate } from '@/lib/dates';
 import { avoidAreas, shorten } from '@/lib/exercises';
 import { DEVICE_KEY, firebaseAuth } from '@/lib/identity';
 import {
@@ -34,12 +34,14 @@ import {
   EMPTY_ANSWERS,
   EMPTY_DATA,
   healthKey,
-  reusablePlan,
+  restartWeek,
+  reusableWeek,
   screeningBlocked,
   unsafeWeightLoss,
   type Answers,
   type AppData,
   type MeasurementRecord,
+  type WeekDay,
 } from '@/lib/model';
 import { cancelReminders } from '@/lib/reminders';
 
@@ -116,7 +118,11 @@ async function readJson<T>(key: string): Promise<T | null> {
 
 /** Lengkapi field yang belum ada pada data tersimpan. */
 function normalize(data: Partial<AppData>): AppData {
-  return { ...EMPTY_DATA, ...data, answers: { ...EMPTY_ANSWERS, ...data.answers } };
+  // Data versi lama: rencana harian (`plan`) tidak dibawa, rencana mingguan dibuat ulang.
+  const clean: Record<string, unknown> = { ...data };
+  delete clean.plan;
+  delete clean.restOverride;
+  return { ...EMPTY_DATA, ...(clean as Partial<AppData>), answers: { ...EMPTY_ANSWERS, ...data.answers } };
 }
 
 async function loadLocal(): Promise<AppData> {
@@ -345,15 +351,22 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         const answers = { ...d.answers, ...patch };
         if (healthKey(answers) === healthKey(d.answers)) return { ...d, answers };
         if (screeningBlocked(answers.screening)) {
-          return { ...d, answers, plan: null, session: null, reminder: null };
+          return { ...d, answers, week: null, session: null, reminder: null };
         }
         // Cedera berubah: rencana yang ada langsung dibersihkan dari gerakan berisiko.
-        const exercises = d.plan ? avoidAreas(d.plan.plan.exercises, [...answers.injuries, ...d.plan.painAreas], true) : [];
-        const plan =
-          d.plan && exercises.length
-            ? { ...d.plan, healthKey: healthKey(answers), plan: { ...d.plan.plan, exercises } }
-            : null;
-        return { ...d, answers, plan, session: null };
+        const w = d.week;
+        const week = w
+          ? {
+              ...w,
+              healthKey: healthKey(answers),
+              days: w.days.map((day) => {
+                const exercises = avoidAreas(day.exercises, [...answers.injuries, ...day.painAreas], true);
+                if (exercises.length === day.exercises.length) return day;
+                return { ...day, exercises, done: [], focus: exercises.length ? day.focus : 'Istirahat' };
+              }),
+            }
+          : null;
+        return { ...d, answers, week, session: null };
       });
       if (screeningBlocked(patch.screening)) void cancelReminders();
     },
@@ -383,9 +396,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     ];
 
     try {
-      const result = await api.plan(d.answers, profile, {
+      const result = await api.weekPlan(d.answers, profile, {
         measurement: d.measurements[d.measurements.length - 1] ?? null,
-        minutes,
+        minutes: wanted,
         preferences: hints.filter(Boolean).join(' ').slice(0, 500) || null,
       });
       // Jawaban kesehatan atau pengguna berganti selagi menunggu: hasil ini tidak berlaku lagi.
@@ -394,21 +407,31 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         return;
       }
       // Rencana diperbarui di hari yang sama: yang sakit hari ini tetap dihindari.
-      const before = dataRef.current.plan;
-      const painAreas = before?.date === date ? before.painAreas : [];
-      const safe = avoidAreas(result.plan.exercises, [...d.answers.injuries, ...painAreas], painAreas.length > 0);
-      const exercises = shorten(safe, comeback ? minutes : Math.round(minutes * 1.2));
-      if (exercises.length === 0) throw new ApiError('Tidak ada gerakan yang aman.', 502);
+      const painAreas = dataRef.current.week?.days.find((x) => x.date === date)?.painAreas ?? [];
+      const days: WeekDay[] = result.plan.days.map((day, i) => {
+        const pain = i === 0 ? painAreas : [];
+        const safe = avoidAreas(day.exercises, [...d.answers.injuries, ...pain], pain.length > 0);
+        const exercises = shorten(safe, i === 0 && comeback ? minutes : Math.round(wanted * 1.2));
+        return {
+          date: addDays(date, i),
+          focus: exercises.length ? day.focus : 'Istirahat',
+          exercises,
+          meals: day.meals,
+          done: [],
+          eaten: [],
+          painAreas: pain,
+        };
+      });
+      if (days.every((day) => day.exercises.length === 0)) throw new ApiError('Tidak ada gerakan yang aman.', 502);
       update((current) => ({
         ...current,
-        plan: {
-          date,
+        week: {
+          start: date,
           healthKey: key,
           targetCalories: result.target_calories,
           proteinG: result.protein_g,
-          plan: { ...result.plan, exercises },
-          eaten: [],
-          painAreas,
+          summary: result.plan.summary,
+          days,
         },
       }));
       setPlanJob({ status: 'idle' });
@@ -434,12 +457,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const reusePlan = useCallback(() => {
     update((d) => {
       const date = localDate();
-      const old = reusablePlan(d, date);
+      const old = reusableWeek(d, date);
       if (!old) return d;
-      const { exercises } = old.plan;
-      const half = Math.max(10, Math.round((d.answers.minutes ?? 30) / 2));
-      const plan = { ...old.plan, exercises: d.comebackDate === date ? shorten(exercises, half) : exercises };
-      return { ...d, plan: { ...old, plan, date, eaten: [] } };
+      const week = restartWeek(old, date);
+      if (d.comebackDate === date) {
+        const half = Math.max(10, Math.round((d.answers.minutes ?? 30) / 2));
+        week.days[0] = { ...week.days[0], exercises: shorten(week.days[0].exercises, half) };
+      }
+      return { ...d, week };
     });
     setPlanJob({ status: 'idle' });
   }, [update]);

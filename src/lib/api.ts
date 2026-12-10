@@ -101,6 +101,9 @@ export interface PlanExercise {
   type: string;
   duration_min: number;
   intensity: 'ringan' | 'sedang' | 'tinggi';
+  /** Hanya untuk gerakan kekuatan, mis. 3 x 12. */
+  sets?: number | null;
+  reps?: number | null;
 }
 
 export interface PlanMealItem {
@@ -126,6 +129,21 @@ export interface PlanResponse {
   target_calories: number;
   protein_g: number;
   plan: DailyPlan;
+  cached: boolean;
+}
+
+export interface WeekPlanDay {
+  day: number;
+  rest: boolean;
+  focus: string;
+  exercises: PlanExercise[];
+  meals: PlanMealSlot[];
+}
+
+export interface WeekPlanResponse {
+  target_calories: number;
+  protein_g: number;
+  plan: { summary: string; days: WeekPlanDay[] };
   cached: boolean;
 }
 
@@ -369,12 +387,13 @@ export const api = {
     });
   },
 
-  async plan(
+  /** Rencana 7 hari mulai hari ini. Hari latihannya mengikuti `daysPerWeek`. */
+  async weekPlan(
     answers: Answers,
     profile: Profile,
     options: { measurement: MeasurementRecord | null; minutes: number; preferences: string | null },
-  ): Promise<PlanResponse> {
-    return postJson<PlanResponse>('/api/v1/plan', {
+  ): Promise<WeekPlanResponse> {
+    return postJson<WeekPlanResponse>('/api/v1/week-plan', {
       profile: toWireProfile(profile),
       screening: wireScreening(answers.screening),
       measurements: wireMeasurements(options.measurement, profile),

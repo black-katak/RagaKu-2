@@ -1,11 +1,13 @@
+import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdjustSheet } from '@/components/adjust-sheet';
 import { useApp } from '@/components/app-data';
 import { Disclaimer } from '@/components/disclaimer';
 import { MealSheet } from '@/components/meal-sheet';
-import { ExerciseCard, MealCard, PlanJobStatus } from '@/components/plan-view';
+import { mealCalories, PlanJobStatus } from '@/components/plan-view';
 import { UnderweightNotice } from '@/components/setup-forms';
 import { ThemedText } from '@/components/themed-text';
 import { TodayCard } from '@/components/today-card';
@@ -13,159 +15,339 @@ import { Card } from '@/components/ui/card';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
 import { Screen, TextLink } from '@/components/ui/screen';
+import { FontFamily, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import type { PlanExercise } from '@/lib/api';
-import { addDays, formatDay } from '@/lib/dates';
-import { avoidAreas } from '@/lib/exercises';
-import { dayState, todaysPlan, unsafeWeightLoss, workoutMinutes } from '@/lib/model';
+import { addDays, dayOfMonth, formatDay, formatRange, shortDay } from '@/lib/dates';
+import {
+  currentWeek,
+  dayPlan,
+  dayProgress,
+  dayState,
+  patchDay,
+  totalMinutes,
+  unsafeWeightLoss,
+  workoutMinutes,
+  type StoredPlan,
+  type WeekDay,
+} from '@/lib/model';
 import { startSession } from '@/lib/setup';
 
-const STRETCHES: PlanExercise[] = [
-  { name: 'Putar lengan sambil duduk', type: 'mobilitas', duration_min: 2, intensity: 'ringan' },
-  { name: 'Luruskan kaki sambil duduk', type: 'mobilitas', duration_min: 2, intensity: 'ringan' },
-  { name: 'Latihan napas perut', type: 'pemulihan', duration_min: 3, intensity: 'ringan' },
-];
+const TITLE = 'RENCANA MINGGU INI';
 
 export default function HariIniScreen() {
-  const { data, today, update, setAnswers, planJob, generatePlan } = useApp();
+  const { data, today, setAnswers, planJob, generatePlan } = useApp();
+  const week = currentWeek(data, today);
+  const [picked, setPicked] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState(false);
-  const [mealIndex, setMealIndex] = useState<number | null>(null);
+  const [mealOpen, setMealOpen] = useState<{ date: string; index: number } | null>(null);
 
-  const state = dayState(data, today);
-  const plan = todaysPlan(data, today);
-  const workout = data.workouts.find((w) => w.date === today);
-  const yesterday = data.workouts.find((w) => w.date === addDays(today, -1));
+  if (dayState(data, today) === 'pantau') return <PantauToday />;
+
   const unsafe = unsafeWeightLoss(data.answers);
-  const canGenerate = !plan && !unsafe && planJob.status === 'idle';
+  const notice = unsafe ? <UnderweightNotice onPick={(goal) => setAnswers({ goal, targetWeightKg: null })} /> : null;
 
-  if (state === 'pantau') return <PantauToday />;
+  if (!week) {
+    const yesterday = data.workouts.find((w) => w.date === addDays(today, -1));
+    return (
+      <Screen tab title={TITLE} subtitle={formatDay(today)}>
+        {notice}
+        {unsafe ? null : planJob.status === 'idle' ? (
+          <>
+            {data.week ? (
+              <ThemedText themeColor="textSecondary">Rencana minggu lalu sudah selesai. Buat rencana untuk 7 hari ke depan.</ThemedText>
+            ) : null}
+            <PillButton label="Buat rencana minggu ini" onPress={() => void generatePlan()} />
+          </>
+        ) : (
+          <PlanJobStatus />
+        )}
+        {yesterday ? (
+          <Card>
+            <ThemedText type="smallBold">Kemarin</ThemedText>
+            <ThemedText>
+              Latihan selesai, {workoutMinutes(yesterday)} menit
+              {yesterday.feedback ? `, terasa ${yesterday.feedback}` : ''}
+            </ThemedText>
+          </Card>
+        ) : null}
+        <TodayCard />
+      </Screen>
+    );
+  }
 
-  const openSession = () => {
+  const selected = week.days.some((d) => d.date === picked) ? (picked as string) : today;
+  const todayPlan = dayPlan(data, today, today);
+  const mealPlan = mealOpen ? dayPlan(data, today, mealOpen.date) : null;
+
+  return (
+    <Screen tab title={TITLE} subtitle={formatRange(week.start, week.days[week.days.length - 1].date)}>
+      {notice}
+      {/* Rencana sedang diperbarui dari Profil; yang lama tetap bisa dipakai. */}
+      <PlanJobStatus />
+      <WeekStrip days={week.days} selected={selected} onSelect={setPicked} />
+      {week.days.map((day) => (
+        <DayCard
+          key={day.date}
+          day={day}
+          targetCalories={week.targetCalories}
+          open={day.date === selected}
+          onOpen={() => setPicked(day.date)}
+          onAdjust={() => setAdjusting(true)}
+          onMeal={(index) => setMealOpen({ date: day.date, index })}
+        />
+      ))}
+      <TodayCard />
+      <Disclaimer text="Rencana ini dibuat AI dan bersifat perkiraan, bukan saran medis." />
+      {todayPlan && todayPlan.plan.exercises.length > 0 ? (
+        <AdjustSheet visible={adjusting} plan={todayPlan} onClose={() => setAdjusting(false)} />
+      ) : null}
+      {mealOpen && mealPlan?.plan.meals[mealOpen.index] ? (
+        <MealSheet
+          key={`${mealOpen.date}-${mealOpen.index}`}
+          plan={mealPlan}
+          index={mealOpen.index}
+          onClose={() => setMealOpen(null)}
+        />
+      ) : null}
+    </Screen>
+  );
+}
+
+function complete(day: WeekDay): boolean {
+  const { done, total } = dayProgress(day);
+  return total > 0 && done === total;
+}
+
+function WeekStrip({ days, selected, onSelect }: { days: WeekDay[]; selected: string; onSelect: (date: string) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.strip}>
+      {days.map((day) => {
+        const on = day.date === selected;
+        const rest = day.exercises.length === 0;
+        const ink = on ? '#FFFFFF' : theme.text;
+        return (
+          <Pressable
+            key={day.date}
+            onPress={() => onSelect(day.date)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`${formatDay(day.date)}, ${rest ? 'istirahat' : day.focus}${complete(day) ? ', selesai' : ''}`}
+            style={[
+              styles.chip,
+              { borderColor: on ? theme.primary : theme.border, backgroundColor: on ? theme.primary : theme.backgroundElement },
+            ]}>
+            <ThemedText type="small" style={{ color: on ? '#FFFFFF' : theme.textSecondary }}>
+              {shortDay(day.date)}
+            </ThemedText>
+            <ThemedText style={[styles.chipDate, { color: ink }]}>{dayOfMonth(day.date)}</ThemedText>
+            {complete(day) ? (
+              <Ionicons name="checkmark" size={12} color={on ? '#FFFFFF' : theme.primary} />
+            ) : (
+              <View style={[styles.dot, { backgroundColor: on ? '#FFFFFF' : rest ? theme.border : theme.primary }]} />
+            )}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+type DayCardProps = {
+  day: WeekDay;
+  targetCalories: number;
+  open: boolean;
+  onOpen: () => void;
+  onAdjust: () => void;
+  onMeal: (index: number) => void;
+};
+
+function DayCard({ day, targetCalories, open, onOpen, onAdjust, onMeal }: DayCardProps) {
+  const { today, update } = useApp();
+  const theme = useTheme();
+  const rest = day.exercises.length === 0;
+  const { done, total } = dayProgress(day);
+  const title = formatDay(day.date).toUpperCase();
+  // Hari yang belum tiba tidak bisa dicentang.
+  const editable = day.date <= today;
+
+  const toggle = (key: 'done' | 'eaten', i: number) =>
+    update((d) =>
+      patchDay(d, day.date, (p: StoredPlan) => ({
+        ...p,
+        [key]: p[key].includes(i) ? p[key].filter((x) => x !== i) : [...p[key], i],
+      })),
+    );
+
+  const header = (
+    <View style={styles.header}>
+      {complete(day) ? <Ionicons name="checkmark-circle" size={22} color={theme.primary} /> : null}
+      <View style={styles.flex}>
+        <ThemedText style={styles.dayTitle}>{title}</ThemedText>
+        {open ? null : (
+          <ThemedText type="small" themeColor="textSecondary">
+            {done} dari {total}
+          </ThemedText>
+        )}
+      </View>
+      <View style={[styles.badge, { backgroundColor: open && !rest ? theme.backgroundSelected : theme.background }]}>
+        <ThemedText type="small" style={{ color: open && !rest ? theme.primary : theme.textSecondary }}>
+          {rest ? 'Istirahat' : day.focus}
+        </ThemedText>
+      </View>
+    </View>
+  );
+
+  if (!open) {
+    return (
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`${title}, ${done} dari ${total}`}>
+        <Card>{header}</Card>
+      </Pressable>
+    );
+  }
+
+  const eatenCount = day.eaten.length;
+  return (
+    <Card style={[styles.open, { borderColor: theme.primary }]}>
+      {header}
+      {rest ? (
+        <ThemedText themeColor="textSecondary">
+          Hari istirahat. Ototmu pulih hari ini; peregangan ringan boleh kalau terasa enak.
+        </ThemedText>
+      ) : (
+        <View style={styles.section}>
+          <SectionHead label={`Latihan, ${totalMinutes(day.exercises)} menit`} count={`${day.done.length} dari ${day.exercises.length}`} />
+          <View style={[styles.list, { borderColor: theme.border }]}>
+            {day.exercises.map((e, i) => (
+              <CheckRow
+                key={`${i}-${e.name}`}
+                label={e.name}
+                detail={exerciseDetail(e)}
+                checked={day.done.includes(i)}
+                disabled={!editable}
+                first={i === 0}
+                onToggle={() => toggle('done', i)}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+      <View style={styles.section}>
+        <SectionHead
+          label={`Makan, ${targetCalories.toLocaleString('id-ID')} kkal`}
+          count={`${eatenCount} dari ${day.meals.length}`}
+        />
+        <View style={[styles.list, { borderColor: theme.border }]}>
+          {day.meals.map((meal, i) => (
+            <CheckRow
+              key={`${i}-${meal.slot}`}
+              label={meal.slot}
+              detail={`${mealCalories(meal)} kkal`}
+              checked={day.eaten.includes(i)}
+              disabled={!editable}
+              first={i === 0}
+              onToggle={() => toggle('eaten', i)}
+              onDetail={() => onMeal(i)}
+              detailLabel={`Detail ${meal.slot}`}
+            />
+          ))}
+        </View>
+      </View>
+      {day.date === today && !rest ? <TodayActions onAdjust={onAdjust} /> : null}
+    </Card>
+  );
+}
+
+function exerciseDetail(e: PlanExercise): string {
+  return e.sets && e.reps ? `${e.sets} x ${e.reps}` : `${e.duration_min} menit`;
+}
+
+function SectionHead({ label, count }: { label: string; count: string }) {
+  return (
+    <View style={styles.sectionHead}>
+      <ThemedText type="smallBold">{label}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {count}
+      </ThemedText>
+    </View>
+  );
+}
+
+type CheckRowProps = {
+  label: string;
+  detail: string;
+  checked: boolean;
+  disabled: boolean;
+  first: boolean;
+  onToggle: () => void;
+  onDetail?: () => void;
+  detailLabel?: string;
+};
+
+function CheckRow({ label, detail, checked, disabled, first, onToggle, onDetail, detailLabel }: CheckRowProps) {
+  const theme = useTheme();
+  const detailText = (
+    <ThemedText type="small" themeColor="textSecondary">
+      {detail}
+    </ThemedText>
+  );
+  return (
+    <View style={[styles.row, !first && { borderTopWidth: 1, borderTopColor: theme.border }]}>
+      <Pressable
+        onPress={onToggle}
+        disabled={disabled}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked, disabled }}
+        accessibilityLabel={`${label}, ${detail}`}
+        style={styles.check}>
+        <Ionicons
+          name={checked ? 'checkmark-circle' : 'ellipse-outline'}
+          size={24}
+          color={checked ? theme.primary : disabled ? theme.border : theme.textMuted}
+        />
+        <ThemedText
+          style={[styles.flex, checked && { textDecorationLine: 'line-through', color: theme.textSecondary }]}>
+          {label}
+        </ThemedText>
+      </Pressable>
+      {onDetail ? (
+        <Pressable onPress={onDetail} accessibilityRole="button" accessibilityLabel={detailLabel} style={styles.detail}>
+          {detailText}
+          <Ionicons name="chevron-forward" size={14} color={theme.textMuted} />
+        </Pressable>
+      ) : (
+        <View style={styles.detail}>{detailText}</View>
+      )}
+    </View>
+  );
+}
+
+/** Tombol latihan untuk hari ini: mulai, lanjutkan, atau ringkasan bila sudah selesai. */
+function TodayActions({ onAdjust }: { onAdjust: () => void }) {
+  const { data, today, update } = useApp();
+  const state = dayState(data, today);
+  const workout = data.workouts.find((w) => w.date === today);
+  const open = () => {
     update(startSession);
     router.push('/sesi');
   };
 
-  const meals = plan ? (
-    <MealCard
-      meals={plan.plan.meals}
-      targetCalories={plan.targetCalories}
-      eaten={plan.eaten}
-      onToggle={(i) =>
-        update((d) =>
-          d.plan
-            ? {
-                ...d,
-                plan: {
-                  ...d.plan,
-                  eaten: d.plan.eaten.includes(i) ? d.plan.eaten.filter((x) => x !== i) : [...d.plan.eaten, i],
-                },
-              }
-            : d,
-        )
-      }
-      onDetail={setMealIndex}
-    />
-  ) : null;
-
+  if (state === 'done' && workout) {
+    return (
+      <Notice
+        title={`Latihan hari ini selesai, ${workoutMinutes(workout)} menit`}
+        message={`${workout.exercises.filter((e) => !e.skipped).length} dari ${workout.exercises.length} gerakan${workout.feedback ? `, terasa ${workout.feedback}` : ''}.`}>
+        <TextLink label="Lihat progres" onPress={() => router.navigate('/progress')} />
+      </Notice>
+    );
+  }
+  if (state === 'paused') return <PillButton label="Lanjutkan latihan" onPress={open} />;
   return (
-    <Screen
-      tab
-      title="Hari Ini"
-      subtitle={formatDay(today)}
-      aside={
-        meals ? (
-          <>
-            {meals}
-            <Disclaimer text="Rencana ini dibuat AI dan bersifat perkiraan, bukan saran medis." />
-          </>
-        ) : undefined
-      }>
-      {unsafe ? <UnderweightNotice onPick={(goal) => setAnswers({ goal, targetWeightKg: null })} /> : null}
-
-      {state === 'empty' ? (
-        <>
-          {canGenerate ? (
-            <PillButton label="Buat rencana hari ini" onPress={() => void generatePlan()} />
-          ) : unsafe ? null : (
-            <PlanJobStatus />
-          )}
-          {yesterday ? (
-            <Card>
-              <ThemedText type="smallBold">Kemarin</ThemedText>
-              <ThemedText>
-                Latihan selesai, {workoutMinutes(yesterday)} menit
-                {yesterday.feedback ? `, terasa ${yesterday.feedback}` : ''}
-              </ThemedText>
-            </Card>
-          ) : null}
-        </>
-      ) : null}
-
-      {state === 'ready' && plan ? (
-        <>
-          <PillButton label="Mulai latihan" onPress={openSession} />
-          {/* Rencana sedang diperbarui dari Profil; yang lama tetap bisa dipakai. */}
-          <PlanJobStatus />
-          <TodayCard />
-          <ExerciseCard exercises={plan.plan.exercises} />
-          <PillButton label="Sesuaikan" variant="outline" onPress={() => setAdjusting(true)} />
-          <AdjustSheet visible={adjusting} plan={plan} onClose={() => setAdjusting(false)} />
-        </>
-      ) : null}
-
-      {state === 'paused' && data.session ? (
-        <>
-          <PillButton label="Lanjutkan latihan" onPress={openSession} />
-          {data.session.index < data.session.exercises.length ? (
-            <ExerciseCard title="Sisa latihan" exercises={data.session.exercises.slice(data.session.index)} />
-          ) : (
-            <Notice title="Tinggal satu pertanyaan" message="Semua gerakan sudah lewat. Beri tahu rasanya supaya latihanmu tersimpan." />
-          )}
-        </>
-      ) : null}
-
-      {state === 'done' && workout ? (
-        <>
-          <Card>
-            <ThemedText type="smallBold">Latihan hari ini selesai</ThemedText>
-            <ThemedText type="subtitle">{workoutMinutes(workout)} menit</ThemedText>
-            <ThemedText themeColor="textSecondary">
-              {workout.exercises.filter((e) => !e.skipped).length} dari {workout.exercises.length} gerakan
-              {workout.feedback ? `, terasa ${workout.feedback}` : ''}
-            </ThemedText>
-          </Card>
-          <PillButton label="Lihat progres" onPress={() => router.navigate('/progress')} />
-        </>
-      ) : null}
-
-      {state === 'rest' ? (
-        <>
-          <Card>
-            <ThemedText type="subtitle">Istirahat</ThemedText>
-            <ThemedText themeColor="textSecondary">
-              Ototmu pulih hari ini. Peregangan ringan boleh, kalau terasa enak.
-            </ThemedText>
-          </Card>
-          <ExerciseCard
-            title="Peregangan ringan"
-            exercises={avoidAreas(STRETCHES, [...data.answers.injuries, ...(plan?.painAreas ?? [])], true).filter((e) => e.type !== 'kekuatan' && e.type !== 'kardio')}
-          />
-          {canGenerate ? (
-            <TextLink label="Buat menu makan hari ini" onPress={() => void generatePlan()} />
-          ) : plan || unsafe ? null : (
-            <PlanJobStatus />
-          )}
-          <TextLink
-            label="Tetap mau latihan?"
-            onPress={() => update((d) => ({ ...d, restOverride: today }))}
-          />
-        </>
-      ) : null}
-
-      {state === 'ready' || state === 'paused' ? null : <TodayCard />}
-      {plan && mealIndex != null && plan.plan.meals[mealIndex] ? (
-        <MealSheet key={mealIndex} plan={plan} index={mealIndex} onClose={() => setMealIndex(null)} />
-      ) : null}
-    </Screen>
+    <>
+      <PillButton label="Mulai latihan" onPress={open} />
+      <TextLink label="Sesuaikan latihan" onPress={onAdjust} />
+    </>
   );
 }
 
@@ -189,3 +371,21 @@ function PantauToday() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  strip: { flexDirection: 'row', gap: 6 },
+  chip: { flex: 1, alignItems: 'center', gap: 2, paddingVertical: Spacing.two, borderRadius: 12, borderWidth: 1, minHeight: 64 },
+  chipDate: { fontFamily: FontFamily.headingBold, fontSize: 20, lineHeight: 24 },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 3 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  dayTitle: { fontFamily: FontFamily.headingBold, fontSize: 17, lineHeight: 21 },
+  badge: { paddingHorizontal: Spacing.two, paddingVertical: 2, borderRadius: 8 },
+  open: { borderWidth: 1.5, gap: Spacing.three },
+  section: { gap: Spacing.two },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  list: { borderWidth: 1, borderRadius: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: Spacing.two },
+  check: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },
+  detail: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44, justifyContent: 'flex-end', paddingLeft: Spacing.two },
+});

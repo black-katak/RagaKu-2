@@ -37,8 +37,9 @@ from app.schemas import (
     MeasurementResult,
     PlanRequest,
     PlanResponse,
+    WeekPlanResponse,
 )
-from app.services import ai_chat, ai_plan, gemini_estimator, health
+from app.services import ai_chat, ai_plan, ai_week, gemini_estimator, health
 
 app = FastAPI(title="RagaKu API", version=__version__)
 
@@ -108,26 +109,8 @@ async def daily_plan(
     caller: limits.Caller = Depends(limits.get_caller),
 ) -> JSONResponse | PlanResponse:
     # PRD section 7: screening gate blocks plan generation.
-    if request.screening.blocked:
-        return JSONResponse(
-            status_code=409,
-            content={
-                "error": "screening_blocked",
-                "detail": (
-                    "Berdasarkan jawaban penyaringan kesehatan, rencana otomatis "
-                    "tidak dibuat. Silakan konsultasi dengan tenaga kesehatan."
-                ),
-            },
-        )
-
-    if health.unsafe_weight_loss(request.profile):
-        return JSONResponse(
-            status_code=409,
-            content={
-                "error": "underweight_loss",
-                "detail": "Rencana turun berat tidak dibuat karena beratmu di bawah rentang sehat.",
-            },
-        )
+    if refusal := _plan_refusal(request):
+        return refusal
 
     targets = health.calculate_calories(request.profile)
     counted = ai_plan.cached_plan(request, targets) is None
@@ -147,6 +130,61 @@ async def daily_plan(
 
     return PlanResponse(
         date=_dt.date.today().isoformat(),
+        target_calories=targets.target_calories,
+        protein_g=targets.protein_g,
+        plan=plan,
+        cached=cached,
+    )
+
+
+def _plan_refusal(request: PlanRequest) -> JSONResponse | None:
+    """Rencana tidak dibuat untuk Mode Pantau atau target turun berat saat berat kurang."""
+    if request.screening.blocked:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": "screening_blocked",
+                "detail": (
+                    "Berdasarkan jawaban penyaringan kesehatan, rencana otomatis "
+                    "tidak dibuat. Silakan konsultasi dengan tenaga kesehatan."
+                ),
+            },
+        )
+    if health.unsafe_weight_loss(request.profile):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "error": "underweight_loss",
+                "detail": "Rencana turun berat tidak dibuat karena beratmu di bawah rentang sehat.",
+            },
+        )
+    return None
+
+
+@app.post("/api/v1/week-plan", response_model=WeekPlanResponse)
+async def week_plan(
+    request: PlanRequest,
+    settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
+) -> JSONResponse | WeekPlanResponse:
+    """Rencana 7 hari mulai hari ini. Jumlah hari latihan mengikuti `days_per_week`."""
+    if refusal := _plan_refusal(request):
+        return refusal
+
+    targets = health.calculate_calories(request.profile)
+    counted = ai_week.cached_week(request, targets) is None
+    if counted and (limited := limits.take("plan", caller)):
+        return limited
+    try:
+        plan, cached = await ai_week.generate_week(settings, request, targets)
+    except ai_plan.AIPlanError as exc:
+        if counted:
+            limits.refund("plan", caller)
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": "ai_plan_failed", "detail": exc.message},
+        )
+    return WeekPlanResponse(
         target_calories=targets.target_calories,
         protein_g=targets.protein_g,
         plan=plan,

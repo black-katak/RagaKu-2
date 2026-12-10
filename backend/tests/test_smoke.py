@@ -350,6 +350,73 @@ def test_underweight_weight_loss_plan_refused():
     assert res.status_code == 409 and res.json()["error"] == "underweight_loss"
 
 
+
+def test_training_days_follow_days_per_week():
+    from app.services.ai_week import training_days
+
+    for n in range(1, 8):
+        days = training_days(n)
+        assert len(days) == n and days[0] == 0 and days[-1] <= 6, (n, days)
+    assert training_days(3) == [0, 2, 5]
+
+
+def _fake_ask(workout_days_seen: list):
+    """Ganti panggilan AI: susun JSON sesuai hari yang diminta prompt."""
+    import re
+
+    async def ask(settings, prompt, validate):
+        if prompt.startswith("Buat program latihan"):
+            days = [int(d) for d in re.search(r"Hari latihan: ([\d, ]+) \(", prompt).group(1).split(", ")]
+            workout_days_seen.append(days)
+            move = {"name": "Squat", "type": "kekuatan", "duration_min": 10, "intensity": "sedang", "sets": 3, "reps": 12}
+            raw = {"summary": "s", "days": [{"day": d, "focus": "Kaki", "exercises": [move]} for d in days]}
+        else:
+            days = [int(d) for d in re.search(r"untuk hari ([\d, ]+) \(", prompt).group(1).split(", ")]
+            meal = {"slot": "Sarapan", "items": [{"name": "Nasi", "calories": 500, "protein_g": 20}]}
+            raw = {"days": [{"day": d, "meals": [meal]} for d in days]}
+        return validate(raw)
+
+    return ask
+
+
+def test_week_plan_has_seven_days_and_chosen_training_days():
+    from unittest.mock import patch
+    from fastapi.testclient import TestClient
+    from app import limits
+    from app.main import app
+    from app.services import ai_week
+
+    limits.reset()
+    ai_week.clear_cache()
+    seen: list = []
+    body = {"profile": _profile().model_dump(mode="json"), "fitness_preferences": {"days_per_week": 2}}
+    with patch("app.services.ai_week.ai_plan.ask_json", new=_fake_ask(seen)):
+        res = TestClient(app).post("/api/v1/week-plan", json=body, headers={"X-Device-Id": "w"})
+    assert res.status_code == 200, res.text
+    days = res.json()["plan"]["days"]
+    assert len(days) == 7 and seen == [[0, 4]]
+    assert [d["rest"] for d in days] == [False, True, True, True, False, True, True]
+    assert days[1]["focus"] == "Istirahat" and days[1]["exercises"] == [] and days[1]["meals"]
+    assert days[0]["exercises"][0]["sets"] == 3
+    limits.reset()
+
+
+def test_week_plan_rejects_wrong_days_and_blocked_screening():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.services.ai_week import _workout_validator
+
+    move = {"name": "Squat", "type": "kekuatan", "duration_min": 10, "intensity": "sedang"}
+    try:
+        _workout_validator([0, 2])({"summary": "s", "days": [{"day": 0, "focus": "Kaki", "exercises": [move]}]})
+        raise AssertionError("hari yang kurang harus ditolak")
+    except ValueError:
+        pass
+    body = {"profile": _profile().model_dump(mode="json"), "screening": {"is_pregnant": True}}
+    res = TestClient(app).post("/api/v1/week-plan", json=body)
+    assert res.status_code == 409 and res.json()["error"] == "screening_blocked"
+
+
 if __name__ == "__main__":
     failures = 0
     for name, fn in sorted(globals().items()):

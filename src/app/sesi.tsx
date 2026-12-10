@@ -14,7 +14,7 @@ import { Screen, TextLink } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import { FontFamily, Spacing } from '@/constants/theme';
 import { avoidAreas } from '@/lib/exercises';
-import type { ActiveSession, AppData, BodyArea, Feedback } from '@/lib/model';
+import { patchDay, type ActiveSession, type AppData, type BodyArea, type Feedback } from '@/lib/model';
 
 const FEEDBACK: { value: Feedback; label: string }[] = [
   { value: 'ringan', label: 'Ringan' },
@@ -134,8 +134,8 @@ function ExerciseView({ session }: { session: ActiveSession }) {
   };
 
   const addPain = (d: AppData): AppData =>
-    d.plan && areas.length
-      ? { ...d, plan: { ...d.plan, painAreas: [...new Set([...d.plan.painAreas, ...areas])] } }
+    areas.length
+      ? patchDay(d, session.date, (p) => ({ ...p, painAreas: [...new Set([...p.painAreas, ...areas])] }))
       : d;
 
   const stopWorkout = () => {
@@ -153,7 +153,8 @@ function ExerciseView({ session }: { session: ActiveSession }) {
     setAreas([]);
     update((d) => {
       if (!d.session) return d;
-      const avoid = [...new Set([...d.answers.injuries, ...(d.plan?.painAreas ?? []), ...areas])];
+      const pain = d.week?.days.find((x) => x.date === session.date)?.painAreas ?? [];
+      const avoid = [...new Set([...d.answers.injuries, ...pain, ...areas])];
       const rest = avoidAreas(d.session.exercises.slice(index), avoid, true);
       const changed = rest[0]?.name !== exercise.name;
       return {
@@ -245,9 +246,14 @@ function FeedbackView({ session }: { session: ActiveSession }) {
   const { update } = useApp();
   const done = session.results.filter((r) => !r.skipped).length;
 
+  // Gerakan yang selesai ikut tercentang di rencana minggu ini.
+  const finished = new Set(session.results.filter((r) => !r.skipped).map((r) => r.name));
   const finish = (feedback: Feedback | null) =>
     update((d) => ({
-      ...d,
+      ...patchDay(d, session.date, (p) => ({
+        ...p,
+        done: [...new Set([...p.done, ...p.plan.exercises.flatMap((e, i) => (finished.has(e.name) ? [i] : []))])],
+      })),
       session: null,
       workouts:
         done > 0

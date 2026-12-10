@@ -169,6 +169,8 @@ def _build_context(request: ChatRequest) -> str:
     if request.current_note:
         parts.append(f"Catatan lama: {request.current_note}")
     if request.current_plan:
+        if not request.current_plan.exercises:
+            parts.append("Hari ini hari istirahat: tidak ada latihan terjadwal.")
         parts.append(f"Rencana hari ini: {request.current_plan.model_dump_json()}")
     else:
         parts.append("Belum ada rencana hari ini.")
@@ -191,7 +193,7 @@ def check_proposal(request: ChatRequest, raw: Any) -> DailyPlan | None:
     except ValueError:
         return None
     before = _total_calories(current)
-    if plan == current or abs(_total_calories(plan) - before) > before * 0.15:
+    if plan.model_dump() == current.model_dump() or abs(_total_calories(plan) - before) > before * 0.15:
         return None
     return plan
 
