@@ -6,7 +6,7 @@ import { Notice } from '@/components/ui/notice';
 import { NumberField } from '@/components/ui/number-field';
 import { OnboardingHeader } from '@/components/ui/onboarding-header';
 import { PillButton } from '@/components/ui/pill-button';
-import { Screen } from '@/components/ui/screen';
+import { goBack, Screen } from '@/components/ui/screen';
 import { AGE_RANGE } from '@/lib/model';
 import { inRange } from '@/lib/setup';
 
@@ -18,7 +18,7 @@ export default function TujuanScreen() {
 
   return (
     <Screen>
-      <OnboardingHeader step={1} totalSteps={4} title="Apa tujuanmu?" onBack={() => router.dismissTo('/onboarding')} />
+      <OnboardingHeader step={1} totalSteps={4} title="Apa tujuanmu?" onBack={() => goBack('/onboarding')} />
       <GoalPicker answers={answers} onChange={setAnswers} />
       <NumberField
         label="Umur (tahun)"
