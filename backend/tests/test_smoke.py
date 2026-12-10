@@ -125,6 +125,10 @@ def test_screening_gate_blocks():
         }
     )
     assert req.screening.blocked is True
+    heart = PlanRequest.model_validate(
+        {"profile": _profile().model_dump(mode="json"), "screening": {"has_heart_warning": True}}
+    )
+    assert heart.screening.blocked is True
 
 
 def test_measurement_output_parsing():

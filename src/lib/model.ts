@@ -50,6 +50,16 @@ export interface HealthScreening {
   isPregnant: boolean;
   hasChronicIllness: boolean;
   hasEatingDisorderHistory: boolean;
+  /** Pertanyaan keamanan jantung sebelum olahraga. Data lama belum punya jawaban ini. */
+  chestPain?: boolean;
+  nearFainting?: boolean;
+  heartProblem?: boolean;
+  heartMedication?: boolean;
+}
+
+/** Ada tanda bahaya jantung: olahraga perlu izin dokter dulu. */
+export function heartWarning(s: HealthScreening | null): boolean {
+  return !!s && !!(s.chestPain || s.nearFainting || s.heartProblem || s.heartMedication);
 }
 
 /** `null` berarti belum dijawab. Tidak ada angka tubuh yang diisi otomatis. */
@@ -99,7 +109,7 @@ export const WEIGHT_RANGE = { min: 30, max: 250 };
 
 /** Mode Pantau: tidak ada rencana latihan atau target kalori. */
 export function screeningBlocked(s: HealthScreening | null): boolean {
-  return !!s && (s.isPregnant || s.hasChronicIllness || s.hasEatingDisorderHistory);
+  return !!s && (s.isPregnant || s.hasChronicIllness || s.hasEatingDisorderHistory || heartWarning(s));
 }
 
 /** Profil lengkap yang dibutuhkan rumus dan backend. */
@@ -157,6 +167,7 @@ export function healthKey(a: Answers): string {
     s?.isPregnant ?? null,
     s?.hasChronicIllness ?? null,
     s?.hasEatingDisorderHistory ?? null,
+    heartWarning(s),
     [...a.injuries].sort(),
   ]);
 }

@@ -16,15 +16,15 @@ export default function HasilScreen() {
   const { answers } = data;
   const step = setupStep(answers);
   const profile = buildProfile(answers);
-  if (step !== 'selesai') return <Redirect href={`/onboarding/${step}`} />;
-  if (!profile || screeningBlocked(answers.screening)) return <Redirect href="/onboarding/kesehatan" />;
+  if (step !== 'selesai') return <Redirect href="/onboarding/atur" />;
+  if (!profile || screeningBlocked(answers.screening)) return <Redirect href="/onboarding/atur" />;
 
   const bmi = calculateBmi(profile.weightKg, profile.heightCm);
   const target = targetWeightRange(answers);
   const plan = todaysPlan(data, today);
 
   return (
-    <Screen title="Hasilmu" backTo="/onboarding/latihan">
+    <Screen title="Hasilmu" backTo="/onboarding/atur">
       <Card>
         <ThemedText type="small" themeColor="textSecondary">
           Indeks massa tubuh (BMI)

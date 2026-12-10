@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 
 import type { ActivityLevel, Gender, Goal } from './health';
 import { deviceId, idToken } from './identity';
-import { buildProfile, type Answers, type HealthScreening, type MeasurementRecord, type Profile } from './model';
+import { buildProfile, heartWarning, type Answers, type HealthScreening, type MeasurementRecord, type Profile } from './model';
 
 /**
  * Saat development di perangkat fisik, Expo Go memuat bundle dari komputer ini, jadi
@@ -300,6 +300,7 @@ function wireScreening(s: HealthScreening | null) {
     is_pregnant: s?.isPregnant ?? false,
     has_chronic_illness: s?.hasChronicIllness ?? false,
     has_eating_disorder_history: s?.hasEatingDisorderHistory ?? false,
+    has_heart_warning: heartWarning(s),
   };
 }
 

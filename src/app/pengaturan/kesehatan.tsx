@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 import { useApp } from '@/components/app-data';
-import { HealthForm } from '@/components/health-form';
+import { draftFromScreening, HealthForm, screeningFromDraft } from '@/components/health-form';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
 import { goBack, Screen } from '@/components/ui/screen';
@@ -9,7 +9,8 @@ import { buildProfile, screeningBlocked } from '@/lib/model';
 
 export default function KesehatanScreen() {
   const { data, update, setHealth } = useApp();
-  const [screening, setScreening] = useState(data.answers.screening);
+  const [draft, setDraft] = useState(() => draftFromScreening(data.answers.screening));
+  const screening = screeningFromDraft(draft);
   const [injuries, setInjuries] = useState(data.answers.injuries);
   const wasBlocked = screeningBlocked(data.answers.screening);
   const blocked = screeningBlocked(screening);
@@ -25,7 +26,7 @@ export default function KesehatanScreen() {
 
   return (
     <Screen title="Kesehatan" subtitle="Perubahan langsung berlaku pada rencanamu." backTo="/profil">
-      <HealthForm screening={screening} injuries={injuries} onScreening={setScreening} onInjuries={setInjuries} />
+      <HealthForm draft={draft} injuries={injuries} onDraft={setDraft} onInjuries={setInjuries} />
       {blocked && !wasBlocked ? (
         <Notice
           tone="warning"

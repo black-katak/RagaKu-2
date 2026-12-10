@@ -8,12 +8,10 @@ import { PillButton } from '@/components/ui/pill-button';
 import { Screen } from '@/components/ui/screen';
 import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { setupStep } from '@/lib/setup';
 
 export default function WelcomeScreen() {
   const { data, session } = useApp();
   const theme = useTheme();
-  const step = setupStep(data.answers);
   const resuming = !!data.answers.goal;
 
   return (
@@ -51,14 +49,7 @@ export default function WelcomeScreen() {
       <PillButton
         label={resuming ? 'Lanjutkan' : 'Mulai'}
         onPress={() =>
-          router.push(
-            resuming
-              ? // Semua terjawab tapi belum dikonfirmasi: kembali ke pertanyaan kesehatan.
-                step === 'selesai'
-                ? '/onboarding/kesehatan'
-                : `/onboarding/${step}`
-              : '/onboarding/persetujuan',
-          )
+router.push(resuming ? '/onboarding/atur' : '/onboarding/persetujuan')
         }
       />
       {session ? null : (

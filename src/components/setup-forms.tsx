@@ -1,5 +1,6 @@
 /** Bagian formulir yang dipakai di setup dan di Profil. */
-import { StyleSheet, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Chip } from '@/components/ui/chip';
@@ -8,6 +9,7 @@ import { NumberField } from '@/components/ui/number-field';
 import { OptionRow } from '@/components/ui/option-row';
 import { PillButton } from '@/components/ui/pill-button';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import {
   GOAL_OPTIONS,
   HEIGHT_RANGE,
@@ -33,6 +35,65 @@ export function GoalPicker({ answers, onChange }: FormProps) {
           onPress={() => answers.goal !== o.value && onChange({ goal: o.value, targetWeightKg: null })}
         />
       ))}
+    </View>
+  );
+}
+
+/** Ukuran figur sebelum dan sesudah; satu angka berarti satu figur. */
+const GOAL_ART: Record<MainGoal, number[]> = {
+  'turun-berat': [46, 40],
+  'bentuk-otot': [48],
+  'naik-berat': [38, 46],
+  'jaga-kebugaran': [48],
+};
+
+/** Pilihan tujuan dalam kisi 2 x 2, untuk setup. */
+export function GoalCards({ answers, onChange }: FormProps) {
+  const theme = useTheme();
+  return (
+    <View style={styles.grid} accessibilityRole="radiogroup">
+      {GOAL_OPTIONS.map((o) => {
+        const selected = answers.goal === o.value;
+        const art = GOAL_ART[o.value];
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            accessibilityLabel={`${o.label}. ${o.detail}`}
+            // Target berat lama belum tentu cocok dengan tujuan baru.
+            onPress={() => !selected && onChange({ goal: o.value, targetWeightKg: null })}
+            style={({ pressed }) => [
+              styles.goal,
+              {
+                borderColor: selected ? theme.primary : theme.border,
+                backgroundColor: selected ? theme.backgroundSelected : theme.backgroundElement,
+              },
+              pressed && styles.pressed,
+            ]}>
+            <Ionicons
+              name={selected ? 'checkmark-circle' : 'ellipse-outline'}
+              size={20}
+              color={selected ? theme.primary : theme.textMuted}
+              style={styles.goalMark}
+            />
+            <View style={styles.goalArt}>
+              {art.length === 2 ? (
+                <>
+                  <Ionicons name="man" size={art[0]} color={theme.textMuted} style={styles.before} />
+                  <Ionicons name="arrow-forward" size={14} color={theme.text} />
+                  <Ionicons name="man" size={art[1]} color={theme.primary} />
+                </>
+              ) : (
+                <Ionicons name={o.value === 'bentuk-otot' ? 'body' : 'man'} size={art[0]} color={theme.primary} />
+              )}
+            </View>
+            <ThemedText type="small" style={styles.goalLabel}>
+              {o.label}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -100,6 +161,23 @@ export function UnderweightNotice({ onPick }: { onPick: (goal: MainGoal) => void
 }
 
 const styles = StyleSheet.create({
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  goal: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minHeight: 112,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: Spacing.two,
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: Spacing.one,
+  },
+  goalMark: { position: 'absolute', top: Spacing.one, right: Spacing.one },
+  goalArt: { flexDirection: 'row', alignItems: 'flex-end', gap: Spacing.one, minHeight: 50 },
+  goalLabel: { textAlign: 'center' },
+  before: { opacity: 0.45 },
+  pressed: { opacity: 0.6 },
   list: { gap: Spacing.two },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
 });

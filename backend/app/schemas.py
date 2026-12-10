@@ -103,6 +103,8 @@ class HealthScreening(BaseModel):
     is_pregnant: bool = False
     has_chronic_illness: bool = False
     has_eating_disorder_history: bool = False
+    # Chest pain, near fainting, a known heart problem, or heart/blood pressure medicine.
+    has_heart_warning: bool = False
 
     @property
     def blocked(self) -> bool:
@@ -110,6 +112,7 @@ class HealthScreening(BaseModel):
             self.is_pregnant
             or self.has_chronic_illness
             or self.has_eating_disorder_history
+            or self.has_heart_warning
         )
 
 

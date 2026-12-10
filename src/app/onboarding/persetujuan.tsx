@@ -42,7 +42,7 @@ export default function PersetujuanScreen() {
 
       <View style={styles.spacer} />
 
-      <PillButton label="Setuju dan lanjut" onPress={() => router.push('/onboarding/tujuan')} />
+      <PillButton label="Setuju dan lanjut" onPress={() => router.push('/onboarding/atur')} />
       <PillButton label="Tidak setuju" variant="outline" onPress={() => goBack('/onboarding')} />
     </Screen>
   );
