@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useApp } from '@/components/app-data';
@@ -14,7 +14,7 @@ import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
 import { TextLink } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
-import { BottomTabInset, FontFamily, Spacing } from '@/constants/theme';
+import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type DailyPlan } from '@/lib/api';
 import { avoidAreas } from '@/lib/exercises';
@@ -43,6 +43,11 @@ export default function CoachScreen() {
   const { data, today, session, update } = useApp();
   const theme = useTheme();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Pesan terakhir tetap terlihat saat keyboard muncul.
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', () => scroll.current?.scrollToEnd({ animated: true }));
+    return () => sub.remove();
+  }, []);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<{ title: string; message: string; guestLimit: boolean } | null>(null);
@@ -121,15 +126,18 @@ export default function CoachScreen() {
   return (
     <ThemedView style={styles.flex}>
       <SafeAreaView style={styles.flex} edges={['top']}>
-        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          {/* Judul tetap di atas saat percakapan digulir. */}
+          <View style={[styles.header, { borderBottomColor: theme.border }]}>
+            <ThemedText type="screenTitle" accessibilityRole="header">
+              Coach
+            </ThemedText>
+          </View>
           <ScrollView
             ref={scroll}
             onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.content}>
-            <ThemedText type="screenTitle" accessibilityRole="header">
-              Coach
-            </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {blocked
                 ? 'Di Mode Pantau, Coach tidak memberi rencana latihan atau saran kalori. Untuk pertanyaan medis, hubungi tenaga kesehatan.'
@@ -168,7 +176,8 @@ export default function CoachScreen() {
             ) : null}
           </ScrollView>
 
-          <View style={[styles.bottom, { paddingBottom: BottomTabInset + Spacing.three }]}>
+          {/* Tab bawaan sudah memberi jarak setinggi tab bar; di Android layar mengecil sendiri saat keyboard muncul. */}
+          <View style={styles.bottom}>
             {sending ? null : (
               <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.chips}>
                 {suggestions.map((s) => (
@@ -275,10 +284,27 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  header: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.three,
+    paddingBottom: Spacing.two,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
   content: { width: '100%', maxWidth: 720, alignSelf: 'center', padding: Spacing.four, gap: Spacing.three },
   bubble: { alignSelf: 'flex-start', maxWidth: '88%', padding: Spacing.three, borderRadius: 16, gap: Spacing.two },
   mine: { alignSelf: 'flex-end' },
-  bottom: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: Spacing.four, gap: Spacing.two },
+  bottom: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+    gap: Spacing.two,
+  },
   chips: { gap: Spacing.two },
   inputRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
   input: { flex: 1, minHeight: 48, borderWidth: 1, borderRadius: 24, paddingHorizontal: Spacing.three, fontSize: 16, fontFamily: FontFamily.bodyRegular },
