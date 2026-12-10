@@ -1,7 +1,8 @@
+import { TargetWeightCard } from '@/components/bmi-view';
 import { SettingsForm } from '@/components/settings-form';
 import { BodyFields, GoalPicker, UnderweightNotice } from '@/components/setup-forms';
 import { NumberField } from '@/components/ui/number-field';
-import { AGE_RANGE, formatNumber, screeningBlocked, unsafeWeightLoss, type Answers } from '@/lib/model';
+import { AGE_RANGE, screeningBlocked, unsafeWeightLoss, type Answers } from '@/lib/model';
 import { bodyComplete, inRange, targetWeightRange } from '@/lib/setup';
 
 const isUnsafe = (a: Answers) => !screeningBlocked(a.screening) && bodyComplete(a) && unsafeWeightLoss(a);
@@ -19,15 +20,21 @@ export default function DataTubuhScreen() {
             <NumberField label="Umur (tahun)" value={draft.age} {...AGE_RANGE} onChange={(age) => change({ age })} />
             <BodyFields answers={draft} onChange={change} />
             {isUnsafe(draft) ? <UnderweightNotice onPick={(goal) => change({ goal, targetWeightKg: null })} /> : null}
-            {target ? (
-              <NumberField
-                key={draft.goal}
-                label={`Target berat, opsional (${formatNumber(target.min)} sampai ${formatNumber(target.max)} kg)`}
-                value={draft.targetWeightKg}
-                {...target}
-                decimal
-                rangeMessage={`Pilih antara ${formatNumber(target.min)} dan ${formatNumber(target.max)} kg`}
-                onChange={(value) => change({ targetWeightKg: inRange(value, target) ? value : null })}
+            {target && draft.heightCm != null && draft.weightKg != null ? (
+              <TargetWeightCard
+                weightKg={draft.weightKg}
+                heightCm={draft.heightCm}
+                standard={draft.bmiStandard}
+                // Belum dipilih: tampilkan batas rentang sehat yang terdekat, seperti di layar Hasil.
+                target={
+                  inRange(draft.targetWeightKg, target)
+                    ? draft.targetWeightKg
+                    : draft.goal === 'turun-berat'
+                      ? target.max
+                      : target.min
+                }
+                range={target}
+                onChange={(targetWeightKg) => change({ targetWeightKg })}
               />
             ) : null}
           </>

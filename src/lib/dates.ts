@@ -64,3 +64,11 @@ export function formatRange(from: string, to: string): string {
     ? `${a.getDate()} sampai ${end}`
     : `${a.getDate()} ${MONTHS[a.getMonth()]} sampai ${end}`;
 }
+
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+/** "7 Des" */
+export function formatShort(date: string): string {
+  const d = parse(date);
+  return `${d.getDate()} ${SHORT_MONTHS[d.getMonth()]}`;
+}

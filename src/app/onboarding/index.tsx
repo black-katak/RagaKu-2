@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
 import { ThemedText } from '@/components/themed-text';
+import { BodyFigure } from '@/components/ui/body-figure';
 import { PillButton } from '@/components/ui/pill-button';
 import { Screen } from '@/components/ui/screen';
 import { FontFamily, Spacing } from '@/constants/theme';
@@ -30,9 +31,10 @@ export default function WelcomeScreen() {
         style={[styles.art, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}
         accessible
         accessibilityLabel="Ilustrasi perubahan tubuh">
-        <Ionicons name="man" size={96} color={theme.textMuted} style={styles.before} />
+        <BodyFigure bmi={31} color={theme.textMuted} height={110} />
         <Ionicons name="arrow-forward" size={24} color={theme.text} />
-        <Ionicons name="man" size={96} color={theme.primary} />
+        {/* Saat layar dibuka, figur kanan berubah dari badan besar ke badan bugar. */}
+        <BodyFigure bmi={21} from={31} color={theme.primary} height={110} duration={1400} />
       </View>
 
       <View style={styles.copy}>
@@ -83,7 +85,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingVertical: Spacing.five,
   },
-  before: { opacity: 0.45 },
   copy: { marginTop: Spacing.four, gap: Spacing.two, alignItems: 'center' },
   heading: {
     fontFamily: FontFamily.headingExtraBold,
