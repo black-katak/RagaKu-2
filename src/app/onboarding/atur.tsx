@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
-import { draftFromScreening, HealthForm, screeningFromDraft } from '@/components/health-form';
+import { draftFromScreening, HealthForm, screeningFromDraft, type HealthDraft } from '@/components/health-form';
 import { BodyFields, GoalCards, UnderweightNotice, WorkoutFields } from '@/components/setup-forms';
 import { ThemedText } from '@/components/themed-text';
 import { Notice } from '@/components/ui/notice';
@@ -22,6 +22,7 @@ import {
   PLACE_OPTIONS,
   screeningBlocked,
   unsafeWeightLoss,
+  type BodyArea,
 } from '@/lib/model';
 import { bodyComplete, finishSetup, inRange, leaveSetup } from '@/lib/setup';
 
@@ -38,9 +39,16 @@ const SECTIONS: { key: Section; title: string }[] = [
 export default function AturScreen() {
   const { data, update, setAnswers, setHealth } = useApp();
   const a = data.answers;
-  // Kesehatan baru disimpan saat Lanjut, supaya jawaban setengah jadi tidak mengubah apa pun.
+  // Jawaban kesehatan disimpan begitu lengkap, apa pun cara pengguna pindah bagian.
+  // Jawaban setengah jadi hanya ada di layar.
   const [draft, setDraft] = useState(() => draftFromScreening(a.screening));
   const [injuries, setInjuries] = useState(a.injuries);
+  const changeHealth = (nextDraft: HealthDraft, nextInjuries: BodyArea[]) => {
+    setDraft(nextDraft);
+    setInjuries(nextInjuries);
+    const complete = screeningFromDraft(nextDraft);
+    if (complete) setHealth({ screening: complete, injuries: nextInjuries });
+  };
   const screening = screeningFromDraft(draft);
   const blocked = screeningBlocked(screening);
   const skipBody = !!screening?.hasEatingDisorderHistory;
@@ -66,7 +74,7 @@ export default function AturScreen() {
   const ageOutside = a.age != null && a.age >= 10 && !inRange(a.age, AGE_RANGE);
 
   const next = () => {
-    if (open === 'kesehatan' && screening) setHealth({ screening, injuries });
+    if (screening) setHealth({ screening, injuries });
     const following = remaining[0];
     if (following) {
       setOpen(following.key);
@@ -113,7 +121,12 @@ export default function AturScreen() {
     ),
     kesehatan: (
       <>
-        <HealthForm draft={draft} injuries={injuries} onDraft={setDraft} onInjuries={setInjuries} />
+        <HealthForm
+          draft={draft}
+          injuries={injuries}
+          onDraft={(value) => changeHealth(value, injuries)}
+          onInjuries={(value) => changeHealth(draft, value)}
+        />
         {blocked ? (
           <Notice
             title="Kamu akan memakai Mode Pantau"
