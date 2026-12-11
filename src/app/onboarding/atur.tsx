@@ -30,7 +30,7 @@ const SECTIONS: { key: Section; title: string }[] = [
   { key: 'kesehatan', title: 'KESEHATAN' },
   { key: 'tubuh', title: 'DATA TUBUH' },
   { key: 'latihan', title: 'LATIHANMU' },
-  { key: 'catatan', title: 'CATATAN' },
+  { key: 'catatan', title: 'CATATAN TAMBAHAN' },
 ];
 
 /** Lima langkah setup (yang terakhir opsional), satu per layar. Stepper di atas memungkinkan kembali ke langkah yang sudah selesai. */
