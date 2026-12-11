@@ -8,13 +8,16 @@ import { Notice } from '@/components/ui/notice';
 import { NumberField } from '@/components/ui/number-field';
 import { OptionRow } from '@/components/ui/option-row';
 import { PillButton } from '@/components/ui/pill-button';
+import { TextField } from '@/components/ui/text-field';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
+  EQUIPMENT_OPTIONS,
   GOAL_OPTIONS,
   HEIGHT_RANGE,
   MINUTE_OPTIONS,
   PLACE_OPTIONS,
+  SPORT_OPTIONS,
   WEIGHT_RANGE,
   type Answers,
   type MainGoal,
@@ -144,6 +147,71 @@ export function WorkoutFields({ answers, onChange }: FormProps) {
         </View>
       </View>
     </>
+  );
+}
+
+/**
+ * Isian opsional yang ikut dikirim ke AI saat membuat rencana:
+ * alat di rumah, olahraga favorit, catatan makan, dan catatan untuk Coach.
+ */
+export function ExtraFields({ answers, onChange }: FormProps) {
+  return (
+    <>
+      {answers.place === 'rumah-dengan-alat' ? (
+        <ChipGroup
+          label="Alat di rumah"
+          options={EQUIPMENT_OPTIONS}
+          value={answers.equipment}
+          onChange={(equipment) => onChange({ equipment })}
+        />
+      ) : null}
+      <ChipGroup
+        label="Olahraga favorit"
+        options={SPORT_OPTIONS}
+        value={answers.sports}
+        onChange={(sports) => onChange({ sports })}
+      />
+      <TextField
+        label="Catatan makan"
+        placeholder="Misalnya halal, alergi kacang"
+        value={answers.dietNotes}
+        maxLength={200}
+        autoCapitalize="sentences"
+        autoCorrect
+        onChangeText={(dietNotes) => onChange({ dietNotes })}
+      />
+      <TextField
+        label="Yang Coach ingat"
+        placeholder="Misalnya suka latihan pagi, kerja duduk seharian"
+        value={answers.coachNote}
+        maxLength={500}
+        multiline
+        textAlignVertical="top"
+        autoCapitalize="sentences"
+        autoCorrect
+        onChangeText={(coachNote) => onChange({ coachNote })}
+      />
+    </>
+  );
+}
+
+type ChipGroupProps = { label: string; options: string[]; value: string[]; onChange: (value: string[]) => void };
+
+function ChipGroup({ label, options, value, onChange }: ChipGroupProps) {
+  return (
+    <View style={styles.list}>
+      <ThemedText type="smallBold">{label}</ThemedText>
+      <View style={styles.chips}>
+        {options.map((o) => (
+          <Chip
+            key={o}
+            label={o}
+            selected={value.includes(o)}
+            onPress={() => onChange(value.includes(o) ? value.filter((v) => v !== o) : [...value, o])}
+          />
+        ))}
+      </View>
+    </View>
   );
 }
 

@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
 import { draftFromScreening, HealthForm, screeningFromDraft, type HealthDraft } from '@/components/health-form';
-import { BodyFields, GoalCards, UnderweightNotice, WorkoutFields } from '@/components/setup-forms';
+import { BodyFields, ExtraFields, GoalCards, UnderweightNotice, WorkoutFields } from '@/components/setup-forms';
 import { ThemedText } from '@/components/themed-text';
 import { Notice } from '@/components/ui/notice';
 import { NumberField } from '@/components/ui/number-field';
@@ -26,16 +26,17 @@ import {
 } from '@/lib/model';
 import { bodyComplete, finishSetup, inRange, leaveSetup } from '@/lib/setup';
 
-type Section = 'tujuan' | 'kesehatan' | 'tubuh' | 'latihan';
+type Section = 'tujuan' | 'kesehatan' | 'tubuh' | 'latihan' | 'catatan';
 
 const SECTIONS: { key: Section; title: string }[] = [
   { key: 'tujuan', title: 'TUJUAN' },
   { key: 'kesehatan', title: 'KESEHATAN' },
   { key: 'tubuh', title: 'DATA TUBUH' },
   { key: 'latihan', title: 'LATIHANMU' },
+  { key: 'catatan', title: 'CATATAN TAMBAHAN' },
 ];
 
-/** Empat bagian setup dalam satu halaman. Bagian yang terbuka bisa diisi; yang selesai bisa diubah. */
+/** Lima bagian setup (yang terakhir opsional) dalam satu halaman. Bagian yang terbuka bisa diisi; yang selesai bisa diubah. */
 export default function AturScreen() {
   const { data, update, setAnswers, setHealth } = useApp();
   const a = data.answers;
@@ -59,15 +60,22 @@ export default function AturScreen() {
     kesehatan: !!screening,
     tubuh: bodyComplete(a) && !unsafe,
     latihan: !!a.place && a.daysPerWeek != null && a.minutes != null,
+    // Semua isian catatan tambahan boleh kosong.
+    catatan: true,
   };
-  const skipped = (s: Section) => skipBody && (s === 'tubuh' || s === 'latihan');
+  const skipped = (s: Section) =>
+    (skipBody && (s === 'tubuh' || s === 'latihan' || s === 'catatan')) || (blocked && s === 'catatan');
   const pending = (s: Section) => !valid[s] && !skipped(s);
 
   const [open, setOpen] = useState<Section>(
     () => SECTIONS.find((s) => pending(s.key))?.key ?? (skipBody ? 'kesehatan' : 'latihan'),
   );
   const index = SECTIONS.findIndex((s) => s.key === open);
-  const remaining = SECTIONS.filter((s) => s.key !== open && pending(s.key));
+  // Catatan tambahan tidak wajib, tapi tetap dibuka sekali setelah Latihanmu supaya tidak terlewat.
+  const [seenNotes, setSeenNotes] = useState(false);
+  const remaining = SECTIONS.filter(
+    (s) => s.key !== open && (pending(s.key) || (s.key === 'catatan' && !seenNotes && !skipped(s.key))),
+  );
   const canOpen = (s: Section) =>
     !skipped(s) && SECTIONS.slice(0, SECTIONS.findIndex((x) => x.key === s)).every((x) => valid[x.key] || skipped(x.key));
   // Satu angka ("1", "2") kemungkinan besar masih diketik.
@@ -77,6 +85,7 @@ export default function AturScreen() {
     if (screening) setHealth({ screening, injuries });
     const following = remaining[0];
     if (following) {
+      if (following.key === 'catatan') setSeenNotes(true);
       setOpen(following.key);
       return;
     }
@@ -97,6 +106,14 @@ export default function AturScreen() {
       .join(', '),
     tubuh: `${formatNumber(a.heightCm ?? 0)} cm, ${formatNumber(a.weightKg ?? 0)} kg`,
     latihan: `${PLACE_OPTIONS.find((p) => p.value === a.place)?.label ?? ''}, ${a.daysPerWeek} hari, ${a.minutes} menit`,
+    catatan:
+      [
+        a.sports.length ? a.sports.join(', ') : '',
+        a.dietNotes.trim() ? 'catatan makan' : '',
+        a.coachNote.trim() ? 'catatan untuk Coach' : '',
+      ]
+        .filter(Boolean)
+        .join(', ') || 'Tidak diisi',
   };
 
   const content: Record<Section, ReactNode> = {
@@ -146,6 +163,14 @@ export default function AturScreen() {
       </>
     ),
     latihan: <WorkoutFields answers={a} onChange={setAnswers} />,
+    catatan: (
+      <>
+        <ThemedText type="small" themeColor="textSecondary">
+          Tidak wajib. Isi bila ada, supaya rencana dan Coach lebih sesuai denganmu. Bisa diubah nanti di Profil.
+        </ThemedText>
+        <ExtraFields answers={a} onChange={setAnswers} />
+      </>
+    ),
   };
 
   return (
@@ -166,9 +191,24 @@ export default function AturScreen() {
           number={i + 1}
           title={s.title}
           open={open === s.key}
-          done={valid[s.key] && open !== s.key}
-          summary={skipped(s.key) ? 'Tidak ditanyakan untukmu' : valid[s.key] ? summary[s.key] : undefined}
-          onOpen={canOpen(s.key) && open !== s.key ? () => setOpen(s.key) : undefined}>
+          done={valid[s.key] && open !== s.key && (s.key !== 'catatan' || seenNotes)}
+          summary={
+            skipped(s.key)
+              ? 'Tidak ditanyakan untukmu'
+              : s.key === 'catatan' && !seenNotes
+                ? 'Opsional'
+                : valid[s.key]
+                  ? summary[s.key]
+                  : undefined
+          }
+          onOpen={
+            canOpen(s.key) && open !== s.key
+              ? () => {
+                  if (s.key === 'catatan') setSeenNotes(true);
+                  setOpen(s.key);
+                }
+              : undefined
+          }>
           {content[s.key]}
         </SectionCard>
       ))}
