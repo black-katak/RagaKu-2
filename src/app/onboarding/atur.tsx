@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
 import { draftFromScreening, HealthForm, screeningFromDraft, type HealthDraft } from '@/components/health-form';
-import { BodyFields, GoalCards, UnderweightNotice, WorkoutFields } from '@/components/setup-forms';
+import { BodyFields, ExtraFields, GoalCards, UnderweightNotice, WorkoutFields } from '@/components/setup-forms';
 import { ThemedText } from '@/components/themed-text';
 import { Notice } from '@/components/ui/notice';
 import { NumberField } from '@/components/ui/number-field';
@@ -23,16 +23,17 @@ import {
 } from '@/lib/model';
 import { bodyComplete, finishSetup, inRange, leaveSetup } from '@/lib/setup';
 
-type Section = 'tujuan' | 'kesehatan' | 'tubuh' | 'latihan';
+type Section = 'tujuan' | 'kesehatan' | 'tubuh' | 'latihan' | 'catatan';
 
 const SECTIONS: { key: Section; title: string }[] = [
   { key: 'tujuan', title: 'TUJUAN' },
   { key: 'kesehatan', title: 'KESEHATAN' },
   { key: 'tubuh', title: 'DATA TUBUH' },
   { key: 'latihan', title: 'LATIHANMU' },
+  { key: 'catatan', title: 'CATATAN' },
 ];
 
-/** Empat langkah setup, satu per layar. Stepper di atas memungkinkan kembali ke langkah yang sudah selesai. */
+/** Lima langkah setup (yang terakhir opsional), satu per layar. Stepper di atas memungkinkan kembali ke langkah yang sudah selesai. */
 export default function AturScreen() {
   const { data, update, setAnswers, setHealth } = useApp();
   const a = data.answers;
@@ -56,8 +57,11 @@ export default function AturScreen() {
     kesehatan: !!screening,
     tubuh: bodyComplete(a) && !unsafe,
     latihan: !!a.place && a.daysPerWeek != null && a.minutes != null,
+    // Semua isian catatan tambahan boleh kosong.
+    catatan: true,
   };
-  const skipped = (s: Section) => skipBody && (s === 'tubuh' || s === 'latihan');
+  const skipped = (s: Section) =>
+    (skipBody && (s === 'tubuh' || s === 'latihan' || s === 'catatan')) || (blocked && s === 'catatan');
   const pending = (s: Section) => !valid[s] && !skipped(s);
 
   const [step, setStep] = useState(() => {
@@ -132,12 +136,21 @@ export default function AturScreen() {
       </>
     ),
     latihan: <WorkoutFields answers={a} onChange={setAnswers} />,
+    catatan: (
+      <>
+        <ThemedText type="small" themeColor="textSecondary">
+          Tidak wajib. Isi bila ada, supaya rencana dan Coach lebih sesuai denganmu. Bisa diubah nanti di Profil.
+        </ThemedText>
+        <ExtraFields answers={a} onChange={setAnswers} />
+      </>
+    ),
   };
 
   const steps: StepItem[] = SECTIONS.map((s, i) => ({
     label: s.title,
     skipped: skipped(s.key),
-    status: i === current ? 'active' : valid[s.key] && canOpen(i) ? 'done' : 'todo',
+    // Catatan opsional selalu sah; jangan tampilkan centang sebelum pengguna membukanya.
+    status: i === current ? 'active' : valid[s.key] && canOpen(i) && s.key !== 'catatan' ? 'done' : 'todo',
   }));
 
   return (

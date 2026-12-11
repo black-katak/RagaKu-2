@@ -42,7 +42,7 @@ export function ConfirmDialog({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel}>
         {/* Pressable kosong agar tap di dalam kartu tidak menutup dialog (stopPropagation web). */}
-        <Pressable onPress={() => {}}>
+        <Pressable onPress={() => {}} style={styles.sheet}>
           <Card style={styles.card}>
             <ThemedText type="subtitle" style={styles.title}>
               {title}
@@ -73,9 +73,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.four,
   },
-  card: {
+  // Lebar diatur di pembungkus: tanpa lebar sendiri, kartu 100% di Android melebar sepenuh layar.
+  sheet: {
     width: '100%',
     maxWidth: Math.min(MaxContentWidth, 420),
+  },
+  card: {
     gap: Spacing.three,
   },
   title: {
