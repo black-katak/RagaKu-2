@@ -372,7 +372,8 @@ def _fake_ask(workout_days_seen: list):
             raw = {"summary": "s", "days": [{"day": d, "focus": "Kaki", "exercises": [move]} for d in days]}
         else:
             days = [int(d) for d in re.search(r"untuk hari ([\d, ]+) \(", prompt).group(1).split(", ")]
-            meal = {"slot": "Sarapan", "items": [{"name": "Nasi", "calories": 500, "protein_g": 20}]}
+            target = int(re.search(r"mendekati (\d+) kkal", prompt).group(1))
+            meal = {"slot": "Sarapan", "items": [{"name": "Nasi", "calories": target, "protein_g": 20}]}
             raw = {"days": [{"day": d, "meals": [meal]} for d in days]}
         return validate(raw)
 

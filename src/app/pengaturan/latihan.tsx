@@ -9,9 +9,14 @@ import { Spacing } from '@/constants/theme';
 import { EQUIPMENT_OPTIONS, SPORT_OPTIONS } from '@/lib/model';
 
 export default function PreferensiLatihanScreen() {
+  return <LatihanPanel />;
+}
+
+export function LatihanPanel({ embedded }: { embedded?: boolean }) {
   return (
     <SettingsForm
       title="Preferensi latihan"
+      embedded={embedded}
       isValid={(a) => !!a.place && a.daysPerWeek != null && a.minutes != null}>
       {(draft, change) => (
         <>

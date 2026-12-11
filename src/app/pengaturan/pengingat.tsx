@@ -3,12 +3,13 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
+import { PanelFrame } from '@/components/settings-form';
 import { ThemedText } from '@/components/themed-text';
 import { Chip } from '@/components/ui/chip';
 import { Notice } from '@/components/ui/notice';
 import { NumberStepper } from '@/components/ui/number-stepper';
 import { PillButton } from '@/components/ui/pill-button';
-import { goBack, Screen, TextLink } from '@/components/ui/screen';
+import { goBack, TextLink } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { cancelReminders, remindersSupported, scheduleReminder } from '@/lib/reminders';
 
@@ -24,17 +25,25 @@ const DAYS = [
 ];
 
 export default function PengingatScreen() {
+  return <PengingatPanel />;
+}
+
+export function PengingatPanel({ embedded }: { embedded?: boolean }) {
   const { data, update } = useApp();
   const [weekdays, setWeekdays] = useState(data.reminder?.weekdays ?? []);
   const [hour, setHour] = useState(data.reminder?.hour ?? 17);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<'denied' | 'failed' | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  // Tetap di panel saat tertanam; layar sendiri kembali ke Profil.
+  const done = () => (embedded ? setSaved(true) : goBack('/profil'));
 
   if (!remindersSupported) {
     return (
-      <Screen title="Pengingat" backTo="/profil">
+      <PanelFrame embedded={embedded} title="Pengingat">
         <Notice title="Hanya di aplikasi ponsel" message="Buka RagaKu di ponselmu untuk mengatur pengingat." />
-      </Screen>
+      </PanelFrame>
     );
   }
 
@@ -43,22 +52,24 @@ export default function PengingatScreen() {
     const reminder = { weekdays, hour };
     const result = await scheduleReminder(reminder);
     setSaving(false);
+    setSaved(false);
     if (result !== 'ok') {
       setProblem(result);
       return;
     }
+    setProblem(null);
     update((d) => ({ ...d, reminder, reminderOffered: true }));
-    goBack('/profil');
+    done();
   };
 
   const turnOff = async () => {
     await cancelReminders();
     update((d) => ({ ...d, reminder: null }));
-    goBack('/profil');
+    done();
   };
 
   return (
-    <Screen title="Pengingat" subtitle="Pilih hari dan jam latihanmu." backTo="/profil">
+    <PanelFrame embedded={embedded} title="Pengingat" subtitle="Pilih hari dan jam latihanmu.">
       <View style={styles.chips}>
         {DAYS.map((d) => (
           <Chip
@@ -78,12 +89,13 @@ export default function PengingatScreen() {
         </Notice>
       ) : null}
       {problem === 'failed' ? <Notice tone="warning" title="Pengingat belum bisa dibuat" message="Coba lagi sebentar." /> : null}
+      {saved ? <Notice title="Tersimpan" /> : null}
       <PillButton label="Simpan" loading={saving} disabled={weekdays.length === 0} onPress={save} />
       {data.reminder ? <TextLink label="Matikan pengingat" onPress={() => void turnOff()} /> : null}
       <ThemedText type="small" themeColor="textSecondary">
         Izin notifikasi baru diminta saat kamu menyimpan.
       </ThemedText>
-    </Screen>
+    </PanelFrame>
   );
 }
 

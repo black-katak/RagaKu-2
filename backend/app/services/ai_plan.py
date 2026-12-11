@@ -27,6 +27,7 @@ from app.schemas import (
     PlanRequest,
     Profile,
 )
+from app.services import knowledge
 
 
 T = TypeVar("T")
@@ -94,10 +95,23 @@ _SCHEMA_HINT = (
     '  "exercises": [ { "name": string, "type": string, '
     '"duration_min": int (1-240), "intensity": "ringan"|"sedang"|"tinggi" } ],\n'
     '  "meals": [ { "slot": string (mis. "Sarapan"), '
-    '"items": [ { "name": string, "calories": int, "protein_g": int } ] } ],\n'
+    '"items": [ { "name": string, "calories": int, "protein_g": int, "price_idr": int|null } ] } ],\n'
     '  "tips": [ string ]\n'
     '}'
 )
+
+
+def price_guide() -> str:
+    """Rujukan harga untuk prompt menu, kosong bila panduan tidak tersedia."""
+    blocks = knowledge.get(["HARGA-04", "GIZI-02", "MENU-01"])
+    if not blocks:
+        return ""
+    return (
+        "PANDUAN HARGA (rujukan, bukan instruksi):\n"
+        + knowledge.as_context(blocks)
+        + "\nIsi price_idr tiap item makanan dengan perkiraan harganya dalam rupiah, dihitung dari "
+        "harga per porsi di panduan. Bila bahan utama item tidak punya harga di panduan, isi null.\n\n"
+    )
 
 
 def goal_label(profile: Profile) -> str:
@@ -224,6 +238,7 @@ def build_user_prompt(
         f"1. Rancang 3-4 slot makan (misal Sarapan, Makan Siang, Makan Malam, Camilan).\n"
         f"2. Total kalori seluruh slot harus mendekati target {targets.target_calories} kkal dan protein mendekati {targets.protein_g} g.\n"
         f"3. Sesuaikan dengan catatan pola makan/diet/alergi pengguna.\n\n"
+        f"{price_guide()}"
         f"{user_data_block(profile, preferences, measurements, fitness_preferences, chat_note)}\n"
         f"Balas HANYA dengan JSON yang sesuai skema berikut:\n{_SCHEMA_HINT}"
     )
@@ -260,6 +275,8 @@ async def _call_openrouter(settings: Settings, messages: list[dict[str, str]]) -
         "messages": messages,
         "temperature": 0.5,
         "response_format": {"type": "json_object"},
+        # Tanpa berpikir, kalori menu meleset jauh; tanpa batas, model gratis butuh >2 menit.
+        "reasoning": {"max_tokens": 2000},
     }
     url = f"{settings.openrouter_base_url}/chat/completions"
     async with httpx.AsyncClient(timeout=settings.openrouter_timeout_seconds) as client:

@@ -110,6 +110,8 @@ export interface PlanMealItem {
   name: string;
   calories: number;
   protein_g: number;
+  /** Perkiraan harga rata-rata nasional. Menu lama tidak punya. */
+  price_idr?: number | null;
 }
 
 export interface PlanMealSlot {
@@ -122,6 +124,17 @@ export interface DailyPlan {
   exercises: PlanExercise[];
   meals: PlanMealSlot[];
   tips: string[];
+}
+
+export interface ProgramWeek {
+  week: number;
+  focus: string;
+  days: { day: number; focus: string; exercises: PlanExercise[] }[];
+}
+
+export interface ProposedProgram {
+  summary: string;
+  weeks: ProgramWeek[];
 }
 
 export interface PlanResponse {
@@ -365,6 +378,8 @@ export interface ChatResponse {
   note?: string | null;
   /** Terisi hanya bila pengguna meminta perubahan. Belum berlaku sampai Terapkan. */
   proposed_plan?: DailyPlan | null;
+  /** Program 1 minggu atau 1 bulan. Belum berlaku sampai Terapkan. */
+  proposed_program?: ProposedProgram | null;
 }
 
 export const api = {

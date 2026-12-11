@@ -5,9 +5,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AdjustSheet } from '@/components/adjust-sheet';
 import { useApp } from '@/components/app-data';
+import { BmiChip } from '@/components/bmi-view';
 import { Disclaimer } from '@/components/disclaimer';
 import { MealSheet } from '@/components/meal-sheet';
-import { mealCalories, PlanJobStatus } from '@/components/plan-view';
+import { mealCalories, PlanJobStatus, PriceSummary } from '@/components/plan-view';
 import { UnderweightNotice } from '@/components/setup-forms';
 import { ThemedText } from '@/components/themed-text';
 import { TodayCard } from '@/components/today-card';
@@ -19,12 +20,15 @@ import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PlanExercise } from '@/lib/api';
 import { addDays, dayOfMonth, formatDay, formatRange, shortDay } from '@/lib/dates';
+import { calculateBmi } from '@/lib/health';
 import {
   currentWeek,
   dayPlan,
   dayProgress,
   dayState,
   patchDay,
+  programWeekLabel,
+  screeningBlocked,
   totalMinutes,
   unsafeWeightLoss,
   workoutMinutes,
@@ -79,10 +83,13 @@ export default function HariIniScreen() {
   const selected = week.days.some((d) => d.date === picked) ? (picked as string) : today;
   const todayPlan = dayPlan(data, today, today);
   const mealPlan = mealOpen ? dayPlan(data, today, mealOpen.date) : null;
+  const programLabel = programWeekLabel(data, today);
 
   return (
     <Screen tab title={TITLE} subtitle={formatRange(week.start, week.days[week.days.length - 1].date)}>
       {notice}
+      <TodayBmi />
+      {programLabel ? <ProgramChip label={programLabel} /> : null}
       {/* Rencana sedang diperbarui dari Profil; yang lama tetap bisa dipakai. */}
       <PlanJobStatus />
       <WeekStrip days={week.days} selected={selected} onSelect={setPicked} />
@@ -111,6 +118,33 @@ export default function HariIniScreen() {
         />
       ) : null}
     </Screen>
+  );
+}
+
+/** BMI dari berat terbaru; tersembunyi di Mode Pantau, riwayat gangguan makan, atau data tubuh kosong. */
+function TodayBmi() {
+  const { data } = useApp();
+  const { answers, weights } = data;
+  const weightKg = weights[weights.length - 1]?.weightKg ?? answers.weightKg;
+  if (answers.screening?.hasEatingDisorderHistory || screeningBlocked(answers.screening)) return null;
+  if (!answers.heightCm || !weightKg) return null;
+  return (
+    <BmiChip
+      bmi={calculateBmi(weightKg, answers.heightCm)}
+      standard={answers.bmiStandard}
+      onPress={() => router.navigate('/progress')}
+    />
+  );
+}
+
+function ProgramChip({ label }: { label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.badge, styles.programChip, { backgroundColor: theme.backgroundSelected }]}>
+      <ThemedText type="small" style={{ color: theme.primary }}>
+        {label}
+      </ThemedText>
+    </View>
   );
 }
 
@@ -167,8 +201,10 @@ function DayCard({ day, targetCalories, open, onOpen, onAdjust, onMeal }: DayCar
   const { today, update } = useApp();
   const theme = useTheme();
   const rest = day.exercises.length === 0;
-  const { done, total } = dayProgress(day);
   const title = formatDay(day.date).toUpperCase();
+  const mealsText = `Makan ${day.eaten.length} dari ${day.meals.length}`;
+  const progress = rest ? mealsText : `Latihan ${day.done.length} dari ${day.exercises.length}\n${mealsText}`;
+  const mealKcal = day.meals.reduce((sum, meal) => sum + mealCalories(meal), 0);
   // Hari yang belum tiba tidak bisa dicentang.
   const editable = day.date <= today;
 
@@ -187,7 +223,7 @@ function DayCard({ day, targetCalories, open, onOpen, onAdjust, onMeal }: DayCar
         <ThemedText style={styles.dayTitle}>{title}</ThemedText>
         {open ? null : (
           <ThemedText type="small" themeColor="textSecondary">
-            {done} dari {total}
+            {progress}
           </ThemedText>
         )}
       </View>
@@ -201,7 +237,7 @@ function DayCard({ day, targetCalories, open, onOpen, onAdjust, onMeal }: DayCar
 
   if (!open) {
     return (
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`${title}, ${done} dari ${total}`}>
+      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityState={{ expanded: false }} accessibilityLabel={`${title}, ${progress.replace("\n", ", ")}`}>
         <Card>{header}</Card>
       </Pressable>
     );
@@ -235,9 +271,10 @@ function DayCard({ day, targetCalories, open, onOpen, onAdjust, onMeal }: DayCar
       )}
       <View style={styles.section}>
         <SectionHead
-          label={`Makan, ${targetCalories.toLocaleString('id-ID')} kkal`}
+          label={`Makan, ${mealKcal.toLocaleString('id-ID')} dari ${targetCalories.toLocaleString('id-ID')} kkal`}
           count={`${eatenCount} dari ${day.meals.length}`}
         />
+        <PriceSummary meals={day.meals} />
         <View style={[styles.list, { borderColor: theme.border }]}>
           {day.meals.map((meal, i) => (
             <CheckRow
@@ -266,7 +303,9 @@ function exerciseDetail(e: PlanExercise): string {
 function SectionHead({ label, count }: { label: string; count: string }) {
   return (
     <View style={styles.sectionHead}>
-      <ThemedText type="smallBold">{label}</ThemedText>
+      <ThemedText type="smallBold" style={styles.flex}>
+        {label}
+      </ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {count}
       </ThemedText>
@@ -381,9 +420,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   dayTitle: { fontFamily: FontFamily.headingBold, fontSize: 17, lineHeight: 21 },
   badge: { paddingHorizontal: Spacing.two, paddingVertical: 2, borderRadius: 8 },
+  programChip: { alignSelf: 'flex-start' },
   open: { borderWidth: 1.5, gap: Spacing.three },
   section: { gap: Spacing.two },
-  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: Spacing.two },
   list: { borderWidth: 1, borderRadius: 12 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: Spacing.two },
   check: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 48 },

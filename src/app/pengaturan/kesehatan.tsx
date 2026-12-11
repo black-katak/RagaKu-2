@@ -2,16 +2,22 @@ import { useState } from 'react';
 
 import { useApp } from '@/components/app-data';
 import { draftFromScreening, HealthForm, screeningFromDraft } from '@/components/health-form';
+import { PanelFrame } from '@/components/settings-form';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
-import { goBack, Screen } from '@/components/ui/screen';
+import { goBack } from '@/components/ui/screen';
 import { buildProfile, screeningBlocked } from '@/lib/model';
 
 export default function KesehatanScreen() {
+  return <KesehatanPanel />;
+}
+
+export function KesehatanPanel({ embedded }: { embedded?: boolean }) {
   const { data, update, setHealth } = useApp();
   const [draft, setDraft] = useState(() => draftFromScreening(data.answers.screening));
   const screening = screeningFromDraft(draft);
   const [injuries, setInjuries] = useState(data.answers.injuries);
+  const [saved, setSaved] = useState(false);
   const wasBlocked = screeningBlocked(data.answers.screening);
   const blocked = screeningBlocked(screening);
   // Riwayat gangguan makan melewati langkah tubuh dan latihan di setup.
@@ -21,12 +27,24 @@ export default function KesehatanScreen() {
     setHealth({ screening, injuries });
     // Guard di _layout membawa pengguna ke setup untuk mengisi sisanya.
     if (needsSetup) update((d) => ({ ...d, stage: 'new' }));
+    else if (embedded) setSaved(true);
     else goBack('/profil');
   };
 
   return (
-    <Screen title="Kesehatan" subtitle="Perubahan langsung berlaku pada rencanamu." backTo="/profil">
-      <HealthForm draft={draft} injuries={injuries} onDraft={setDraft} onInjuries={setInjuries} />
+    <PanelFrame embedded={embedded} title="Kesehatan" subtitle="Perubahan langsung berlaku pada rencanamu.">
+      <HealthForm
+        draft={draft}
+        injuries={injuries}
+        onDraft={(v) => {
+          setSaved(false);
+          setDraft(v);
+        }}
+        onInjuries={(v) => {
+          setSaved(false);
+          setInjuries(v);
+        }}
+      />
       {blocked && !wasBlocked ? (
         <Notice
           tone="warning"
@@ -37,7 +55,8 @@ export default function KesehatanScreen() {
       {needsSetup ? (
         <Notice title="Ada data yang belum diisi" message="Setelah disimpan, kamu diminta mengisi data tubuh dan latihan." />
       ) : null}
+      {saved ? <Notice title="Tersimpan" /> : null}
       <PillButton label="Simpan" disabled={!screening} onPress={save} />
-    </Screen>
+    </PanelFrame>
   );
 }

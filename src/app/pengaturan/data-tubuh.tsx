@@ -8,9 +8,14 @@ import { bodyComplete, inRange, targetWeightRange } from '@/lib/setup';
 const isUnsafe = (a: Answers) => !screeningBlocked(a.screening) && bodyComplete(a) && unsafeWeightLoss(a);
 
 export default function DataTubuhScreen() {
+  return <DataTubuhPanel />;
+}
+
+export function DataTubuhPanel({ embedded }: { embedded?: boolean }) {
   return (
     <SettingsForm
       title="Tujuan dan data tubuh"
+      embedded={embedded}
       isValid={(a) => !!a.goal && inRange(a.age, AGE_RANGE) && bodyComplete(a) && !isUnsafe(a)}>
       {(draft, change) => {
         const target = screeningBlocked(draft.screening) || !bodyComplete(draft) ? null : targetWeightRange(draft);

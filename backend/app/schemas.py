@@ -285,6 +285,8 @@ class MealItem(BaseModel):
     name: str = Field(..., max_length=120)
     calories: int = Field(..., ge=0, le=3000)
     protein_g: int = Field(..., ge=0, le=300)
+    # Perkiraan harga item dalam rupiah. Opsional supaya rencana lama dan cache tetap valid.
+    price_idr: Optional[int] = Field(default=None, ge=0, le=500000)
 
 
 class MealSlot(BaseModel):
@@ -328,6 +330,7 @@ class ChatResponse(BaseModel):
     # Set only when the user should review a change. Nothing is applied here.
     note: Optional[str] = None
     proposed_plan: Optional[DailyPlan] = None
+    proposed_program: Optional[ProposedProgram] = None
 
 
 class PlanResponse(BaseModel):
@@ -345,6 +348,19 @@ class WeekWorkout(BaseModel):
     day: int = Field(..., ge=0, le=6)
     focus: str = Field(..., max_length=30)
     exercises: list[ExerciseItem] = Field(..., min_length=1, max_length=10)
+
+
+class ProgramWeek(BaseModel):
+    week: int = Field(..., ge=1, le=4)
+    focus: str = Field(..., max_length=60)
+    days: list[WeekWorkout] = Field(..., min_length=1, max_length=7)
+
+
+class ProposedProgram(BaseModel):
+    """Usulan program latihan 1 minggu (1 entri) atau 1 bulan (4 entri) dari Coach."""
+
+    summary: str = Field(..., max_length=400)
+    weeks: list[ProgramWeek] = Field(..., min_length=1, max_length=4)
 
 
 class WeekWorkouts(BaseModel):

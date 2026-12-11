@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { useApp } from '@/components/app-data';
+import { programWorkout, useApp } from '@/components/app-data';
 import { MealItems } from '@/components/meal-sheet';
-import { ExerciseCard } from '@/components/plan-view';
+import { ExerciseCard, PriceNote } from '@/components/plan-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
@@ -16,9 +17,21 @@ import { TextLink } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ApiError, type DailyPlan } from '@/lib/api';
+import { api, ApiError, type DailyPlan, type ProposedProgram } from '@/lib/api';
+import { addDays, formatDay } from '@/lib/dates';
 import { avoidAreas } from '@/lib/exercises';
-import { healthKey, patchDay, screeningBlocked, todaysPlan, type AppData, type ChatMessage } from '@/lib/model';
+import {
+  currentWeek,
+  formatRupiah,
+  healthKey,
+  patchDay,
+  priceLine,
+  priceTotal,
+  screeningBlocked,
+  todaysPlan,
+  type AppData,
+  type ChatMessage,
+} from '@/lib/model';
 
 const MAX_MESSAGES = 40;
 
@@ -55,17 +68,9 @@ export default function CoachScreen() {
 
   const blocked = screeningBlocked(data.answers.screening);
   const plan = todaysPlan(data, today);
-  const lunch = plan?.plan.meals.find((m) => /siang/i.test(m.slot)) ?? plan?.plan.meals[0];
-  const firstMove = plan?.plan.exercises[0];
   const suggestions = blocked
     ? ['Apa itu Mode Pantau?', 'Apa yang perlu kutanyakan ke dokter?']
-    : plan
-      ? [
-          ...(lunch ? [`Ganti menu ${lunch.slot.toLowerCase()}`] : []),
-          ...(firstMove ? [`Kenapa ada ${firstMove.name}?`] : []),
-          'Buat latihan hari ini lebih ringan',
-        ]
-      : ['Bagaimana cara mulai olahraga?', 'Kenapa hari istirahat penting?'];
+    : ['Buatkan program latihan 1 bulan', 'Ganti menu yang lebih hemat', 'Menu bosan, ganti yang harganya mirip'];
 
   const ask = async (message: string, id: string, history: ChatMessage[]) => {
     setSending(true);
@@ -82,9 +87,10 @@ export default function CoachScreen() {
         // Data sudah diganti atau dihapus selagi menunggu.
         if (!d.chat.some((m) => m.id === id)) return d;
         const proposed = key === healthKey(d.answers) && !screeningBlocked(d.answers.screening);
+        const program = reply.proposed_program?.weeks?.length ? reply.proposed_program : null;
         const proposal =
-          proposed && (reply.proposed_plan || reply.note)
-            ? { plan: reply.proposed_plan ?? null, note: reply.note ?? null, date: today, healthKey: key, status: 'open' as const }
+          proposed && (reply.proposed_plan || reply.note || program)
+            ? { plan: reply.proposed_plan ?? null, note: reply.note ?? null, program, date: today, healthKey: key, status: 'open' as const }
             : undefined;
         const answer: ChatMessage = { id: `${id}-r`, role: 'assistant', text: reply.reply, proposal };
         return { ...d, chat: [...d.chat, answer].slice(-MAX_MESSAGES) };
@@ -94,10 +100,10 @@ export default function CoachScreen() {
       const limited = error?.code === 'guest_limit' || error?.code === 'daily_limit';
       setProblem({
         guestLimit: error?.code === 'guest_limit',
-        title: error?.status === 0 ? 'Kamu sedang offline' : limited ? 'Batas hari ini tercapai' : 'Coach belum bisa menjawab',
+        title: error?.status === 0 ? 'Server RagaKu belum bisa dihubungi' : limited ? 'Batas hari ini tercapai' : 'Coach belum bisa menjawab',
         message:
           error?.status === 0
-            ? 'Rencana dan latihanmu tetap bisa dipakai. Coba lagi saat online.'
+            ? 'Periksa internetmu, atau coba lagi sebentar.'
             : limited && error
               ? error.message
               : 'Layanan sedang sibuk. Coba lagi sebentar.',
@@ -141,7 +147,7 @@ export default function CoachScreen() {
             <ThemedText type="small" themeColor="textSecondary">
               {blocked
                 ? 'Di Mode Pantau, Coach tidak memberi rencana latihan atau saran kalori. Untuk pertanyaan medis, hubungi tenaga kesehatan.'
-                : 'Tanya apa saja atau minta perubahan. Rencanamu baru berubah setelah kamu menekan Terapkan. Coach adalah AI, bukan tenaga medis.'}
+                : 'Tanya apa saja, atau minta program latihan dan ganti menu. Rencanamu baru berubah setelah kamu menekan Terapkan. Coach adalah AI, bukan tenaga medis.'}
             </ThemedText>
             {data.chat.map((m) => (
               <View
@@ -214,6 +220,51 @@ export default function CoachScreen() {
   );
 }
 
+/** Simpan program, lalu ganti latihan hari ini dan sesudahnya di minggu berjalan. Menu tidak berubah. */
+function withProgram(d: AppData, week: NonNullable<AppData['week']>, program: ProposedProgram, today: string): AppData {
+  const next: AppData = {
+    ...d,
+    program: { start: today, healthKey: healthKey(d.answers), summary: program.summary, weeks: program.weeks },
+  };
+  const days = week.days.map((day) => {
+    const workout = day.date >= today ? programWorkout(next, day.date, day.painAreas) : null;
+    return workout ? { ...day, ...workout, done: [] } : day;
+  });
+  return { ...next, week: { ...week, days } };
+}
+
+/** Minggu 1 lengkap per hari, minggu berikutnya cukup fokus dan jumlah hari. */
+function ProgramReview({ program, today }: { program: ProposedProgram; today: string }) {
+  return (
+    <>
+      <ThemedText>{program.summary}</ThemedText>
+      {program.weeks.map((w, i) => {
+        const days = w.days.filter((x) => x.exercises.length > 0);
+        return i === 0 ? (
+          <Card key={w.week} style={styles.meal}>
+            <ThemedText type="smallBold">{`Minggu ${w.week}, ${w.focus}`}</ThemedText>
+            {days.map((x) => (
+              <View key={x.day}>
+                <ThemedText>{`${formatDay(addDays(today, x.day))}, ${x.focus}`}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {x.exercises.map((e) => e.name).join(', ')}
+                </ThemedText>
+              </View>
+            ))}
+          </Card>
+        ) : (
+          <View key={w.week}>
+            <ThemedText type="smallBold">{`Minggu ${w.week}, ${w.focus}`}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {days.length} hari latihan
+            </ThemedText>
+          </View>
+        );
+      })}
+    </>
+  );
+}
+
 /** Sebelum dan sesudah. Rencana baru berubah saat Terapkan ditekan. */
 function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () => void }) {
   const { data, today, update } = useApp();
@@ -222,11 +273,18 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
   const next = proposal?.plan ? safePlan(data, proposal.plan, today) : null;
   const movesChanged = !!next && JSON.stringify(next.exercises) !== JSON.stringify(current?.exercises);
   const meals = next?.meals.filter((m, i) => JSON.stringify(m) !== JSON.stringify(current?.meals[i])) ?? [];
-  const inWorkout = movesChanged && data.session?.date === today;
+  const program = proposal?.program ?? null;
+  const noWeek = !!program && !currentWeek(data, today);
+  const inWorkout = (movesChanged || !!program) && data.session?.date === today;
+  const beforeOf = (meal: { slot: string }) => current?.meals.find((m) => m.slot.toLowerCase() === meal.slot.toLowerCase());
+  const showPriceNote = meals.some((m) => priceLine([m]) || (beforeOf(m) && priceLine([beforeOf(m)!])));
 
   const apply = () => {
-    update((d) => {
-      if (!proposal || !isOpen(d, message, today)) return d;
+    update((start) => {
+      if (!proposal || !isOpen(start, message, today)) return start;
+      const week = program ? currentWeek(start, today) : null;
+      if (program && !week) return start;
+      const d = program && week ? withProgram(start, week, program, today) : start;
       const old = todaysPlan(d, today);
       const plan = proposal.plan && old ? safePlan(d, proposal.plan, today) : null;
       const withPlan =
@@ -249,6 +307,7 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
 
   return (
     <Sheet visible title="Tinjau perubahan" closeLabel="Batal" onClose={onClose}>
+      {program ? <ProgramReview program={program} today={today} /> : null}
       {movesChanged && current && next ? (
         <>
           <ExerciseCard title="Latihan sekarang" exercises={current.exercises} />
@@ -256,7 +315,13 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
         </>
       ) : null}
       {meals.map((meal) => {
-        const before = current?.meals.find((m) => m.slot.toLowerCase() === meal.slot.toLowerCase());
+        const before = beforeOf(meal);
+        const was = before ? priceTotal([before]) : null;
+        const now = priceTotal([meal]);
+        const change =
+          was && was.items > 0 && was.priced === was.items && now.priced === now.items && was.total > 0
+            ? Math.round(((now.total - was.total) / was.total) * 100)
+            : null;
         return (
           <View key={meal.slot} style={styles.meal}>
             {before ? (
@@ -267,17 +332,25 @@ function ReviewSheet({ message, onClose }: { message: ChatMessage; onClose: () =
             ) : null}
             <ThemedText type="smallBold">{meal.slot} baru</ThemedText>
             <MealItems meal={meal} />
+            {was && change !== null ? (
+              <ThemedText type="small">
+                Harga ± {formatRupiah(was.total)} jadi ± {formatRupiah(now.total)} (
+                {change === 0 ? 'sama' : `${change > 0 ? 'naik' : 'turun'} ${Math.abs(change)}%`})
+              </ThemedText>
+            ) : null}
           </View>
         );
       })}
+      {showPriceNote ? <PriceNote /> : null}
       {proposal?.note ? (
         <View>
           <ThemedText type="smallBold">Coach akan mengingat untuk rencana berikutnya</ThemedText>
           <ThemedText>{proposal.note}</ThemedText>
         </View>
       ) : null}
+      {noWeek ? <Notice title="Buat rencana minggu ini dulu di Hari Ini" /> : null}
       {inWorkout ? <Notice title="Selesaikan latihan yang sedang berjalan dulu" /> : null}
-      <PillButton label="Terapkan" disabled={inWorkout} onPress={apply} />
+      <PillButton label="Terapkan" disabled={inWorkout || noWeek} onPress={apply} />
     </Sheet>
   );
 }

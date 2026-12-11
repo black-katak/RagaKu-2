@@ -2,8 +2,8 @@
  * Model data RagaKu. Seluruh data pengguna ada di satu objek `AppData`
  * (disimpan di perangkat, dan disalin ke akun bila pengguna masuk).
  */
-import type { DailyPlan, PlanExercise, PlanMealSlot } from './api';
-import { addDays } from './dates';
+import type { DailyPlan, PlanExercise, PlanMealSlot, ProgramWeek, ProposedProgram } from './api';
+import { addDays, daysBetween } from './dates';
 import { calculateBmi, calculateCalories, type ActivityLevel, type BmiStandard, type Gender, type Goal } from './health';
 
 // --- Jawaban setup -------------------------------------------------------- //
@@ -247,9 +247,18 @@ export interface ActiveSession {
   results: WorkoutRecord['exercises'];
 }
 
+/** Program 1 minggu atau 1 bulan dari Coach. `day` di tiap minggu dihitung dari `start`. */
+export interface StoredProgram {
+  start: string;
+  healthKey: string;
+  summary: string;
+  weeks: ProgramWeek[];
+}
+
 export interface PlanProposal {
   plan: DailyPlan | null;
   note: string | null;
+  program?: ProposedProgram | null;
   date: string;
   healthKey: string;
   status: 'open' | 'applied';
@@ -275,6 +284,7 @@ export interface AppData {
   setupDate: string | null;
   answers: Answers;
   week: StoredWeek | null;
+  program: StoredProgram | null;
   session: ActiveSession | null;
   workouts: WorkoutRecord[];
   weights: WeightEntry[];
@@ -297,6 +307,7 @@ export const EMPTY_DATA: AppData = {
   setupDate: null,
   answers: EMPTY_ANSWERS,
   week: null,
+  program: null,
   session: null,
   workouts: [],
   weights: [],
@@ -375,6 +386,52 @@ export function patchDay(d: AppData, date: string, change: (p: StoredPlan) => St
     painAreas: p.painAreas,
   };
   return { ...d, week: { ...w, days: w.days.map((x) => (x.date === date ? next : x)) } };
+}
+
+/** Latihan dari program Coach untuk satu tanggal. 'rest' bila masih dalam program tanpa latihan, null bila di luar program. */
+export function programDay(d: AppData, date: string): { focus: string; exercises: PlanExercise[] } | 'rest' | null {
+  const p = d.program;
+  if (!p || screeningBlocked(d.answers.screening) || p.healthKey !== healthKey(d.answers)) return null;
+  const offset = daysBetween(p.start, date);
+  if (offset < 0) return null;
+  const week = p.weeks.find((w) => w.week === Math.floor(offset / 7) + 1);
+  if (!week) return null;
+  return week.days.find((x) => x.day === offset % 7) ?? 'rest';
+}
+
+/** Mis. "Program minggu 2 dari 4". */
+export function programWeekLabel(d: AppData, date: string): string | null {
+  if (!d.program || !programDay(d, date)) return null;
+  return `Program minggu ${Math.floor(daysBetween(d.program.start, date) / 7) + 1} dari ${d.program.weeks.length}`;
+}
+
+/** "Rp12.000" */
+export function formatRupiah(n: number): string {
+  return `Rp${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
+}
+
+/** Total harga menu dan berapa item yang punya harga. */
+export function priceTotal(meals: PlanMealSlot[]): { total: number; priced: number; items: number } {
+  let total = 0;
+  let priced = 0;
+  let items = 0;
+  for (const meal of meals) {
+    for (const item of meal.items) {
+      items += 1;
+      if (typeof item.price_idr === 'number') {
+        priced += 1;
+        total += item.price_idr;
+      }
+    }
+  }
+  return { total, priced, items };
+}
+
+/** "± Rp12.000" bila semua item berharga, "Sebagian harga belum ada" bila sebagian, null bila tidak ada harga. */
+export function priceLine(meals: PlanMealSlot[]): string | null {
+  const { total, priced, items } = priceTotal(meals);
+  if (priced === 0) return null;
+  return priced === items ? `± ${formatRupiah(total)}` : 'Sebagian harga belum ada';
 }
 
 /** Rencana lama yang masih aman dipakai lagi: jawaban kesehatan sama dan target kalori masih cocok. */

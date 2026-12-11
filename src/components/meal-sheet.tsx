@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
-import { mealCalories } from '@/components/plan-view';
+import { mealCalories, PriceNote } from '@/components/plan-view';
 import { ThemedText } from '@/components/themed-text';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Spacing } from '@/constants/theme';
 import { api, ApiError, type PlanMealSlot } from '@/lib/api';
-import { patchDay, type StoredPlan } from '@/lib/model';
+import { formatRupiah, patchDay, priceLine, type StoredPlan } from '@/lib/model';
 
 /** Detail satu menu, dan pengganti dengan kalori serupa. */
 export function MealSheet({ plan, index, onClose }: { plan: StoredPlan; index: number; onClose: () => void }) {
@@ -42,7 +42,7 @@ export function MealSheet({ plan, index, onClose }: { plan: StoredPlan; index: n
         limited
           ? e.message
           : offline
-            ? 'Kamu sedang offline. Menu yang sekarang tetap bisa dipakai.'
+            ? 'Server RagaKu belum bisa dihubungi. Menu yang sekarang tetap bisa dipakai.'
             : 'Layanan sedang sibuk. Coba lagi sebentar.',
       );
     } finally {
@@ -73,6 +73,7 @@ export function MealSheet({ plan, index, onClose }: { plan: StoredPlan; index: n
           <PillButton label="Terapkan" onPress={apply} />
         </>
       ) : null}
+      {priceLine([meal, ...(option ? [option] : [])]) ? <PriceNote /> : null}
       {error ? <Notice tone="warning" title="Menu belum diganti" message={error} /> : null}
       <PillButton
         label={option ? 'Cari lagi' : error ? 'Coba lagi' : 'Ganti menu'}
@@ -92,10 +93,13 @@ export function MealItems({ meal }: { meal: PlanMealSlot }) {
           <ThemedText style={styles.name}>{item.name}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {Math.round(item.calories)} kkal, {Math.round(item.protein_g)} g protein
+            {typeof item.price_idr === 'number' ? `, ± ${formatRupiah(item.price_idr)}` : ''}
           </ThemedText>
         </View>
       ))}
-      <ThemedText type="small">Total {mealCalories(meal)} kkal</ThemedText>
+      <ThemedText type="small">
+        Total {mealCalories(meal)} kkal{priceLine([meal]) ? `, ${priceLine([meal])}` : ''}
+      </ThemedText>
     </View>
   );
 }

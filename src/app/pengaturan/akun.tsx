@@ -2,17 +2,22 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { UserError, useApp } from '@/components/app-data';
+import { PanelFrame } from '@/components/settings-form';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Notice } from '@/components/ui/notice';
 import { PillButton } from '@/components/ui/pill-button';
-import { Screen, TextLink } from '@/components/ui/screen';
+import { TextLink } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function AkunScreen() {
+  return <AkunPanel />;
+}
+
+export function AkunPanel({ embedded }: { embedded?: boolean }) {
   const { session, unsynced, signOut, deleteEverything } = useApp();
   const theme = useTheme();
   const [leaving, setLeaving] = useState<'ask' | 'unsynced' | null>(null);
@@ -49,7 +54,7 @@ export default function AkunScreen() {
   };
 
   return (
-    <Screen title="Akun dan data" backTo="/profil">
+    <PanelFrame embedded={embedded} title="Akun dan data">
       {session ? (
         <>
           <Card>
@@ -112,6 +117,6 @@ export default function AkunScreen() {
           onPress={() => void remove()}
         />
       </Sheet>
-    </Screen>
+    </PanelFrame>
   );
 }

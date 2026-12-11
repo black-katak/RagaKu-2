@@ -1,18 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useApp } from '@/components/app-data';
 import { ThemedText } from '@/components/themed-text';
 import { BodyFigure } from '@/components/ui/body-figure';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
-import { OptionRow } from '@/components/ui/option-row';
-import { PillButton } from '@/components/ui/pill-button';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Screen, TextLink } from '@/components/ui/screen';
-import { Sheet } from '@/components/ui/sheet';
 import { WeightChart } from '@/components/ui/weight-chart';
 import { WeightSheet } from '@/components/weight-sheet';
 import { FontFamily, Spacing } from '@/constants/theme';
@@ -33,7 +30,6 @@ const RANGES: { value: Range; label: string; days: number | null }[] = [
 
 export default function ProgressScreen() {
   const { data, today } = useApp();
-  const [choosing, setChoosing] = useState(false);
   const [weighing, setWeighing] = useState(false);
 
   const { answers, measurements } = data;
@@ -54,7 +50,7 @@ export default function ProgressScreen() {
 
   const body = hideBody ? null : (
     <>
-      <WeightCard onLog={() => setWeighing(true)} />
+      <WeightCard onLog={() => setWeighing(true)} onMeasure={() => router.push('/measurement')} />
       {waists.length > 1 ? (
         <Card style={styles.card}>
           <ThemedText type="smallBold">Lingkar pinggang</ThemedText>
@@ -79,31 +75,11 @@ export default function ProgressScreen() {
     <Screen tab title="Progres" aside={body ?? undefined}>
       {blocked ? null : <WeekBars data={data} today={today} />}
       {blocked ? null : <MonthCard data={data} today={today} showWeight={!hideBody} />}
-      {hideBody ? null : <PillButton label="Catat" onPress={() => setChoosing(true)} />}
       {!blocked || data.workouts.length ? <History workouts={data.workouts} /> : null}
       {blocked && !data.workouts.length && hideBody ? (
         <ThemedText themeColor="textSecondary">Di Mode Pantau, berat dan ukuran tubuh tidak ditampilkan.</ThemedText>
       ) : null}
 
-      <Sheet visible={choosing} title="Catat" onClose={() => setChoosing(false)}>
-        <OptionRow
-          label="Berat badan"
-          detail="Ketik angkanya"
-          onPress={() => {
-            setChoosing(false);
-            // iOS menolak membuka Modal baru selagi yang lama masih menutup.
-            setTimeout(() => setWeighing(true), Platform.OS === 'ios' ? 500 : 0);
-          }}
-        />
-        <OptionRow
-          label="Ukuran tubuh"
-          detail="Isi manual atau pakai foto"
-          onPress={() => {
-            setChoosing(false);
-            router.push('/measurement');
-          }}
-        />
-      </Sheet>
       <WeightSheet visible={weighing} onClose={() => setWeighing(false)} />
     </Screen>
   );
@@ -118,7 +94,13 @@ function WeekBars({ data, today }: { data: AppData; today: string }) {
   const counts = weeks.map((w) => workoutDaysInWeek(data, w));
   const top = Math.max(goal, ...counts);
   const done = counts[counts.length - 1];
-  const reached = counts.filter((c) => c >= goal).length;
+  // Minggu sebelum pengguna mulai tidak dihitung dan tanpa batang.
+  const first = weekStart(
+    [data.setupDate, data.workouts[0]?.date, data.weights[0]?.date].filter((d): d is string => !!d).sort()[0] ?? today,
+  );
+  const active = weeks.map((w) => w >= first);
+  const total = active.filter(Boolean).length;
+  const reached = counts.filter((c, i) => active[i] && c >= goal).length;
   const BAR_H = 96;
 
   return (
@@ -132,30 +114,34 @@ function WeekBars({ data, today }: { data: AppData; today: string }) {
       </ThemedText>
       <View
         accessible
-        accessibilityLabel={`8 minggu terakhir: ${counts.join(', ')} hari latihan. Target ${goal} hari tercapai di ${reached} minggu.`}>
+        accessibilityLabel={`${total} minggu terakhir: ${counts.filter((_, i) => active[i]).join(', ')} hari latihan. Target ${goal} hari tercapai di ${reached} minggu.`}>
         <View style={[styles.bars, { height: BAR_H }]}>
           <View style={[styles.goalLine, { bottom: (goal / top) * BAR_H, borderColor: theme.warning }]} />
           {counts.map((c, i) => (
             <View key={weeks[i]} style={styles.barCol}>
-              {c > 0 ? (
+              {active[i] && c > 0 ? (
                 <ThemedText style={[styles.barValue, { color: theme.textSecondary }]}>{c}</ThemedText>
               ) : null}
-              <View
-                style={[
-                  styles.bar,
-                  {
-                    height: c > 0 ? (c / top) * BAR_H - 14 : 4,
-                    backgroundColor: c === 0 ? theme.border : c >= goal ? theme.primary : theme.backgroundSelected,
-                    borderColor: c > 0 && c < goal ? theme.primary : 'transparent',
-                  },
-                ]}
-              />
+              {active[i] ? (
+                <View
+                  style={[
+                    styles.bar,
+                    {
+                      height: c > 0 ? (c / top) * BAR_H - 14 : 4,
+                      backgroundColor: c === 0 ? theme.border : c >= goal ? theme.primary : theme.backgroundSelected,
+                      borderColor: c > 0 && c < goal ? theme.primary : 'transparent',
+                    },
+                  ]}
+                />
+              ) : null}
             </View>
           ))}
         </View>
         <View style={styles.barLabels}>
           {weeks.map((w, i) => (
-            <ThemedText key={w} style={[styles.barLabel, { color: i === weeks.length - 1 ? theme.text : theme.textMuted }]}>
+            <ThemedText
+              key={w}
+              style={[styles.barLabel, { color: i === weeks.length - 1 ? theme.text : theme.textMuted }, !active[i] && styles.dim]}>
               {i === weeks.length - 1 ? 'Ini' : formatShort(w)}
             </ThemedText>
           ))}
@@ -164,7 +150,7 @@ function WeekBars({ data, today }: { data: AppData; today: string }) {
       <View style={styles.legend}>
         <View style={[styles.legendLine, { borderColor: theme.warning }]} />
         <ThemedText type="small" themeColor="textSecondary">
-          Target {goal} hari. Tercapai di {reached} dari {WEEKS_SHOWN} minggu.
+          {total > 1 ? `Target ${goal} hari. Tercapai di ${reached} dari ${total} minggu.` : `Minggu pertamamu. Target ${goal} hari.`}
         </ThemedText>
       </View>
     </Card>
@@ -192,7 +178,7 @@ function MonthCard({ data, today, showWeight }: { data: AppData; today: string; 
         {showWeight ? (
           <Stat
             value={change == null ? '-' : `${change > 0 ? '+' : ''}${formatNumber(change)}`}
-            label={change == null ? 'berat, catat 2x' : 'kg berat'}
+            label={change == null ? 'perubahan berat, butuh 2 catatan' : 'kg berat'}
           />
         ) : null}
       </View>
@@ -212,7 +198,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 /** Berat badan: jarak ke target, grafik dengan pilihan rentang waktu, dan tombol catat. */
-function WeightCard({ onLog }: { onLog: () => void }) {
+function WeightCard({ onLog, onMeasure }: { onLog: () => void; onMeasure: () => void }) {
   const { data, today } = useApp();
   const theme = useTheme();
   const [range, setRange] = useState<Range>('3');
@@ -285,6 +271,9 @@ function WeightCard({ onLog }: { onLog: () => void }) {
           Grafik muncul setelah catatan kedua.
         </ThemedText>
       ) : null}
+      <View style={styles.measure}>
+        <TextLink label="Catat ukuran tubuh" onPress={onMeasure} />
+      </View>
     </Card>
   );
 }
@@ -358,11 +347,13 @@ const styles = StyleSheet.create({
   barValue: { fontSize: 11, lineHeight: 14 },
   goalLine: { position: 'absolute', left: 0, right: 0, borderTopWidth: 1.5, borderStyle: 'dashed' },
   barLabels: { flexDirection: 'row', gap: 6, marginTop: 4 },
+  dim: { opacity: 0.35 },
   barLabel: { flex: 1, textAlign: 'center', fontSize: 10, lineHeight: 13 },
   legend: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   legendLine: { width: 16, borderTopWidth: 1.5, borderStyle: 'dashed' },
   stats: { flexDirection: 'row', gap: Spacing.two },
   statBox: { flex: 1 },
+  measure: { alignSelf: 'flex-start' },
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   logButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingLeft: Spacing.two },
   now: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },

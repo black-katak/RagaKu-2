@@ -24,7 +24,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, type Rea
 import { AppState } from 'react-native';
 
 import { AppContext } from '@/components/app-context';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, type PlanExercise } from '@/lib/api';
 import { deleteCloud, loadCloud, saveCloud, type CloudCopy } from '@/lib/cloud';
 import { addDays, daysBetween, localDate } from '@/lib/dates';
 import { avoidAreas, shorten } from '@/lib/exercises';
@@ -34,12 +34,14 @@ import {
   EMPTY_ANSWERS,
   EMPTY_DATA,
   healthKey,
+  programDay,
   restartWeek,
   reusableWeek,
   screeningBlocked,
   unsafeWeightLoss,
   type Answers,
   type AppData,
+  type BodyArea,
   type MeasurementRecord,
   type WeekDay,
 } from '@/lib/model';
@@ -101,10 +103,23 @@ function authMessage(error: unknown): string {
     case 'auth/too-many-requests':
       return 'Terlalu banyak percobaan. Tunggu beberapa menit.';
     case 'auth/network-request-failed':
-      return 'Kamu sedang offline. Periksa koneksi lalu coba lagi.';
+      return 'Server RagaKu belum bisa dihubungi. Periksa internetmu, atau coba lagi sebentar.';
     default:
       return 'Belum berhasil. Coba lagi sebentar.';
   }
+}
+
+/** Latihan program Coach untuk satu tanggal, disaring cedera dan sakit. null bila di luar program. */
+export function programWorkout(
+  d: AppData,
+  date: string,
+  pain: BodyArea[],
+): { focus: string; exercises: PlanExercise[] } | null {
+  const day = programDay(d, date);
+  if (!day) return null;
+  if (day === 'rest') return { focus: 'Istirahat', exercises: [] };
+  const exercises = avoidAreas(day.exercises, [...d.answers.injuries, ...pain], pain.length > 0);
+  return { focus: exercises.length ? day.focus : 'Istirahat', exercises };
 }
 
 async function readJson<T>(key: string): Promise<T | null> {
@@ -411,10 +426,11 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const days: WeekDay[] = result.plan.days.map((day, i) => {
         const pain = i === 0 ? painAreas : [];
         const safe = avoidAreas(day.exercises, [...d.answers.injuries, ...pain], pain.length > 0);
-        const exercises = shorten(safe, i === 0 && comeback ? minutes : Math.round(wanted * 1.2));
+        const fromProgram = programWorkout(dataRef.current, addDays(date, i), pain);
+        const exercises = fromProgram?.exercises ?? shorten(safe, i === 0 && comeback ? minutes : Math.round(wanted * 1.2));
         return {
           date: addDays(date, i),
-          focus: exercises.length ? day.focus : 'Istirahat',
+          focus: fromProgram?.focus ?? (exercises.length ? day.focus : 'Istirahat'),
           exercises,
           meals: day.meals,
           done: [],
@@ -442,9 +458,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       setPlanJob({
         status: 'error',
         guestLimit,
-        title: offline ? 'Kamu sedang offline' : limit ? 'Batas hari ini tercapai' : 'Rencana belum bisa dibuat',
+        title: offline ? 'Server RagaKu belum bisa dihubungi' : limit ? 'Batas hari ini tercapai' : 'Rencana belum bisa dibuat',
         message: offline
-          ? 'Server RagaKu tidak terjangkau. Periksa koneksi lalu coba lagi.'
+          ? 'Periksa internetmu, atau coba lagi sebentar.'
           : limit
             ? (error as ApiError).message
             : 'Layanan sedang sibuk. Coba lagi sebentar.',
@@ -460,6 +476,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const old = reusableWeek(d, date);
       if (!old) return d;
       const week = restartWeek(old, date);
+      week.days = week.days.map((day) => ({ ...day, ...programWorkout(d, day.date, []) }));
       if (d.comebackDate === date) {
         const half = Math.max(10, Math.round((d.answers.minutes ?? 30) / 2));
         week.days[0] = { ...week.days[0], exercises: shorten(week.days[0].exercises, half) };

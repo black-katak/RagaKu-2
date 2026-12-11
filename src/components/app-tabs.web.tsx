@@ -15,9 +15,9 @@ import { ThemedView } from './themed-view';
 import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 
 // Below this width, 4 icon+label tabs + logo overflow the viewport (fits
-// comfortably down to ~640px). Collapse to icon-only tabs so the bar never
-// clips -- this is a browser-width breakpoint for the website, unrelated to
-// the native app's own bottom tab bar (see app-tabs.tsx).
+// comfortably down to ~640px). Stack a small label under the icon so the bar
+// never clips -- this is a browser-width breakpoint for the website, unrelated
+// to the native app's own bottom tab bar (see app-tabs.tsx).
 const NAV_COMPACT_BREAKPOINT = 640;
 
 // Web nav = top bar (logo left, links right), per Figma "RagaKu v2 — Web" frames.
@@ -68,26 +68,25 @@ export function TabButton({
       // the underlying View) but TS can't prove it across the two ref brands.
       ref={ref as React.Ref<React.ComponentRef<typeof Pressable>>}
       accessibilityLabel={children as string}
-      style={({ pressed }) => [styles.tabItem, pressed && styles.pressed]}>
+      style={({ pressed }) => [styles.tabItem, compact && styles.tabItemCompact, pressed && styles.pressed]}>
       <MaterialCommunityIcons
         name={icon}
         size={compact ? 22 : 18}
         color={isFocused ? colors.primary : colors.textSecondary}
       />
-      {compact ? null : (
-        <ThemedText
-          type={isFocused ? 'smallBold' : 'small'}
-          themeColor={isFocused ? 'primary' : 'textSecondary'}>
-          {children}
-        </ThemedText>
-      )}
+      <ThemedText
+        type={isFocused ? 'smallBold' : 'small'}
+        themeColor={isFocused ? 'primary' : 'textSecondary'}
+        style={compact && styles.labelCompact}>
+        {children}
+      </ThemedText>
     </Pressable>
   );
 }
 
 // Top bar per web spec: logo left, nav links right, thin bottom border, full width.
-// Below NAV_COMPACT_BREAKPOINT the wordmark hides and tabs go icon-only (see
-// TabButton) so the bar fits phone-width browsers without clipping.
+// Below NAV_COMPACT_BREAKPOINT the wordmark hides and tab labels sit under the
+// icons (see TabButton) so the bar fits phone-width browsers without clipping.
 export function CustomTabList(props: TabListProps) {
   const scheme = useColorScheme();
   const colors = Colors[scheme ?? 'light'];
@@ -176,5 +175,13 @@ const styles = StyleSheet.create({
     gap: 6,
     minWidth: 44,
     minHeight: 44,
+  },
+  tabItemCompact: {
+    flexDirection: 'column',
+    gap: 0,
+  },
+  labelCompact: {
+    fontSize: 11,
+    lineHeight: 14,
   },
 });

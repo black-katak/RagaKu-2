@@ -93,6 +93,7 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.headingExtraBold,
     fontSize: 36,
     lineHeight: 42,
+    textTransform: 'uppercase',
     ...displayText,
   },
 });

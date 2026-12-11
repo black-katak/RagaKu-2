@@ -65,7 +65,7 @@ _WORKOUT_SCHEMA = (
 _MEAL_SCHEMA = (
     '{\n'
     '  "days": [ { "day": int, "meals": [ { "slot": string (mis. "Sarapan"),\n'
-    '    "items": [ { "name": string, "calories": int, "protein_g": int } ] } ] } ]\n'
+    '    "items": [ { "name": string, "calories": int, "protein_g": int, "price_idr": int|null } ] } ] } ]\n'
     '}'
 )
 
@@ -119,9 +119,11 @@ def build_meal_prompt(request: PlanRequest, targets: CalorieTargets, days: list[
         + "PANDUAN:\n"
         f"1. Buat tepat satu entri untuk setiap hari: {listed}.\n"
         "2. Tiap hari 3-4 slot makan (Sarapan, Makan siang, Makan malam, dan boleh Camilan), 1-2 item per slot.\n"
-        f"3. Total kalori tiap hari mendekati {targets.target_calories} kkal dan protein mendekati {targets.protein_g} g.\n"
+        f"3. Total kalori tiap hari mendekati {targets.target_calories} kkal dan protein mendekati {targets.protein_g} g. "
+        "Porsi di panduan harga hanya contoh satu kali makan, jadi perbesar porsi atau tambah item sampai total hari mencapai target kalori.\n"
         "4. Variasikan menu antar hari. Pilih makanan Indonesia yang mudah didapat.\n"
         "5. Patuhi catatan pola makan, diet, dan alergi pengguna.\n\n"
+        + ai_plan.price_guide()
         + _data(request)
         + f"\n\nBalas HANYA dengan JSON yang sesuai skema berikut:\n{_MEAL_SCHEMA}"
     )
@@ -138,12 +140,16 @@ def _workout_validator(days: list[int]):
     return validate
 
 
-def _meal_validator(days: list[int]):
+def _meal_validator(days: list[int], target_calories: int):
     def validate(raw: dict[str, Any]) -> WeekMeals:
         result = WeekMeals.model_validate(raw)
         got = sorted(d.day for d in result.days)
         if got != days:
             raise ValueError(f"Hari menu {got} tidak sama dengan {days}.")
+        for d in result.days:
+            total = sum(i.calories for slot in d.meals for i in slot.items)
+            if abs(total - target_calories) > target_calories * 0.15:
+                raise ValueError(f"Kalori hari {d.day}: {total}, target {target_calories} (±15%).")
         return result
 
     return validate
@@ -163,8 +169,10 @@ async def generate_week(
 
     workouts, meals_a, meals_b = await asyncio.gather(
         ai_plan.ask_json(settings, build_workout_prompt(request, targets, days), _workout_validator(days)),
-        ai_plan.ask_json(settings, build_meal_prompt(request, targets, first), _meal_validator(first)),
-        ai_plan.ask_json(settings, build_meal_prompt(request, targets, second), _meal_validator(second)),
+        ai_plan.ask_json(settings, build_meal_prompt(request, targets, first), _meal_validator(first, targets.target_calories)),
+        ai_plan.ask_json(
+            settings, build_meal_prompt(request, targets, second), _meal_validator(second, targets.target_calories)
+        ),
     )
 
     by_day = {w.day: w for w in workouts.days}

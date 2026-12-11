@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { BodyFigure } from '@/components/ui/body-figure';
@@ -32,6 +32,41 @@ const BANDS: Record<BmiStandard, Band[]> = {
 export function bmiBand(bmi: number, standard: BmiStandard): Band {
   const bands = BANDS[standard];
   return bands.find((b) => bmi < b.below) ?? bands[bands.length - 1];
+}
+
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Chip "BMI 31,1, Obesitas II". Warna tema gelap terlalu terang untuk teks putih, jadi teks mengikuti kontras. */
+export function BmiChip({ bmi, standard, onPress }: { bmi: number; standard: BmiStandard; onPress?: () => void }) {
+  const theme = useTheme();
+  const band = bmiBand(bmi, standard);
+  const bg = theme[band.tone];
+  const ink = 1.05 / (luminance(bg) + 0.05) >= 4.5 ? '#FFFFFF' : theme.background;
+  const text = `BMI ${formatNumber(bmi)}, ${band.label}`;
+  const chip = (
+    <View style={[styles.badge, styles.chip, { backgroundColor: bg }]}>
+      <ThemedText type="smallBold" style={{ color: ink }}>
+        {text}
+      </ThemedText>
+    </View>
+  );
+  if (!onPress) return <View accessible accessibilityLabel={`BMI ${formatNumber(bmi)}, kategori ${band.label}`} style={styles.chip}>{chip}</View>;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={Spacing.two}
+      accessibilityRole="button"
+      accessibilityLabel={`BMI ${formatNumber(bmi)}, kategori ${band.label}. Buka Progres`}
+      style={styles.chip}>
+      {chip}
+    </Pressable>
+  );
 }
 
 /** Posisi 0 sampai 1 di skala berwarna. Tiap kategori mendapat lebar yang sama. */
@@ -191,6 +226,7 @@ const styles = StyleSheet.create({
   big: { fontFamily: FontFamily.headingExtraBold, fontSize: 48, lineHeight: 54 },
   badge: { paddingHorizontal: Spacing.two, paddingVertical: 2, borderRadius: 999 },
   badgeText: { color: '#FFFFFF' },
+  chip: { alignSelf: 'flex-start' },
   markerRow: { height: 14 },
   marker: { position: 'absolute', width: 8, height: 8, borderRadius: 4, marginLeft: -4, top: 3 },
   ring: { position: 'absolute', width: 14, height: 14, borderRadius: 7, marginLeft: -7, top: 0, borderWidth: 3 },

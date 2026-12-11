@@ -11,7 +11,7 @@ import { Screen } from '@/components/ui/screen';
 import { FontFamily, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { calculateBmi, calculateCalories } from '@/lib/health';
-import { buildProfile, formatNumber, screeningBlocked, todaysPlan } from '@/lib/model';
+import { buildProfile, screeningBlocked, todaysPlan } from '@/lib/model';
 import { inRange, setupStep, targetWeightRange } from '@/lib/setup';
 
 // 1 kg lemak tubuh kira-kira setara 7700 kkal.
@@ -68,7 +68,7 @@ export default function HasilScreen() {
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {weeks != null
-            ? `Perkiraan ${weeks} minggu ke target, ${losing ? 'turun' : 'naik'} sekitar ${formatNumber(Math.round(kgPerWeek * 10) / 10)} kg per minggu.`
+            ? `Perkiraan ${weeks} minggu ke target, ${losing ? 'turun' : 'naik'} sekitar ${kgPerWeek.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} kg per minggu.`
             : 'Dihitung dari tubuh, tujuan, dan hari latihanmu.'}
         </ThemedText>
       </Card>

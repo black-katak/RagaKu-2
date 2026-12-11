@@ -11,10 +11,31 @@ import { TextLink } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { PlanExercise, PlanMealSlot } from '@/lib/api';
-import { currentWeek, reusableWeek, totalMinutes } from '@/lib/model';
+import { currentWeek, priceLine, reusableWeek, totalMinutes } from '@/lib/model';
 
 export function mealCalories(meal: PlanMealSlot) {
   return Math.round(meal.items.reduce((sum, item) => sum + item.calories, 0));
+}
+
+/** Catatan harga, tampilkan sekali per daftar menu. */
+export function PriceNote() {
+  return (
+    <ThemedText type="small" themeColor="textSecondary">
+      Perkiraan dari harga rata-rata nasional. Bisa beda di daerahmu.
+    </ThemedText>
+  );
+}
+
+/** Total harga satu hari beserta catatannya. Kosong bila tidak ada menu berharga. */
+export function PriceSummary({ meals }: { meals: PlanMealSlot[] }) {
+  const line = priceLine(meals);
+  if (!line) return null;
+  return (
+    <View style={styles.price}>
+      <ThemedText type="small">Harga menu {line}</ThemedText>
+      <PriceNote />
+    </View>
+  );
 }
 
 export function ExerciseCard({ exercises, title = 'Latihan' }: { exercises: PlanExercise[]; title?: string }) {
@@ -81,7 +102,7 @@ export function MealCard({ meals, targetCalories, eaten = [], onToggle, onDetail
               <View style={styles.flex}>
                 <ThemedText style={styles.slot}>{meal.slot}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  {meal.items.map((item) => item.name).join(', ')} ({mealCalories(meal)} kkal)
+                  {meal.items.map((item) => item.name).join(', ')} ({mealCalories(meal)} kkal{priceLine([meal]) ? `, ${priceLine([meal])}` : ''})
                 </ThemedText>
               </View>
             </Pressable>
@@ -99,6 +120,7 @@ export function MealCard({ meals, targetCalories, eaten = [], onToggle, onDetail
           </View>
         );
       })}
+      <PriceSummary meals={meals} />
     </Card>
   );
 }
@@ -135,6 +157,7 @@ const styles = StyleSheet.create({
   card: { gap: Spacing.three },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.three },
   flex: { flex: 1 },
+  price: { gap: 2 },
   meal: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
   slot: { textTransform: 'capitalize' },
   detail: { minHeight: 44, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },

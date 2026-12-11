@@ -11,15 +11,12 @@ import { Notice } from '@/components/ui/notice';
 import { NumberField } from '@/components/ui/number-field';
 import { PillButton } from '@/components/ui/pill-button';
 import { goBack, Screen } from '@/components/ui/screen';
+import { Stepper, type StepItem } from '@/components/ui/stepper';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   AGE_RANGE,
-  AREA_OPTIONS,
-  formatNumber,
-  GOAL_OPTIONS,
   heartWarning,
-  PLACE_OPTIONS,
   screeningBlocked,
   unsafeWeightLoss,
   type BodyArea,
@@ -35,7 +32,7 @@ const SECTIONS: { key: Section; title: string }[] = [
   { key: 'latihan', title: 'LATIHANMU' },
 ];
 
-/** Empat bagian setup dalam satu halaman. Bagian yang terbuka bisa diisi; yang selesai bisa diubah. */
+/** Empat langkah setup, satu per layar. Stepper di atas memungkinkan kembali ke langkah yang sudah selesai. */
 export default function AturScreen() {
   const { data, update, setAnswers, setHealth } = useApp();
   const a = data.answers;
@@ -63,40 +60,29 @@ export default function AturScreen() {
   const skipped = (s: Section) => skipBody && (s === 'tubuh' || s === 'latihan');
   const pending = (s: Section) => !valid[s] && !skipped(s);
 
-  const [open, setOpen] = useState<Section>(
-    () => SECTIONS.find((s) => pending(s.key))?.key ?? (skipBody ? 'kesehatan' : 'latihan'),
-  );
-  const index = SECTIONS.findIndex((s) => s.key === open);
-  const remaining = SECTIONS.filter((s) => s.key !== open && pending(s.key));
-  const canOpen = (s: Section) =>
-    !skipped(s) && SECTIONS.slice(0, SECTIONS.findIndex((x) => x.key === s)).every((x) => valid[x.key] || skipped(x.key));
+  const [step, setStep] = useState(() => {
+    const first = SECTIONS.findIndex((s) => pending(s.key));
+    return first >= 0 ? first : skipBody ? 1 : SECTIONS.length - 1;
+  });
+  // Bila jawaban kesehatan berubah jadi melewati langkah ini, kembali ke Kesehatan.
+  const current = skipped(SECTIONS[step].key) ? 1 : step;
+  const open = SECTIONS[current].key;
+  const canOpen = (i: number) =>
+    !skipped(SECTIONS[i].key) && SECTIONS.slice(0, i).every((x) => valid[x.key] || skipped(x.key));
+  const nextIndex = SECTIONS.findIndex((s, i) => i > current && !skipped(s.key));
+  const isLast = nextIndex < 0;
   // Satu angka ("1", "2") kemungkinan besar masih diketik.
   const ageOutside = a.age != null && a.age >= 10 && !inRange(a.age, AGE_RANGE);
 
   const next = () => {
     if (screening) setHealth({ screening, injuries });
-    const following = remaining[0];
-    if (following) {
-      setOpen(following.key);
+    if (!isLast) {
+      setStep(nextIndex);
       return;
     }
     update(finishSetup);
     if (blocked) leaveSetup(update);
     else router.push('/onboarding/hasil');
-  };
-
-  const summary: Record<Section, string> = {
-    tujuan: `${GOAL_OPTIONS.find((g) => g.value === a.goal)?.label ?? ''}, ${a.age ?? ''} tahun`,
-    kesehatan: [
-      screening && blocked ? 'Mode Pantau' : 'Tidak ada kondisi khusus',
-      injuries.length
-        ? `cedera: ${injuries.map((i) => AREA_OPTIONS.find((o) => o.value === i)?.label.toLowerCase()).join(', ')}`
-        : '',
-    ]
-      .filter(Boolean)
-      .join(', '),
-    tubuh: `${formatNumber(a.heightCm ?? 0)} cm, ${formatNumber(a.weightKg ?? 0)} kg`,
-    latihan: `${PLACE_OPTIONS.find((p) => p.value === a.place)?.label ?? ''}, ${a.daysPerWeek} hari, ${a.minutes} menit`,
   };
 
   const content: Record<Section, ReactNode> = {
@@ -148,46 +134,39 @@ export default function AturScreen() {
     latihan: <WorkoutFields answers={a} onChange={setAnswers} />,
   };
 
+  const steps: StepItem[] = SECTIONS.map((s, i) => ({
+    label: s.title,
+    skipped: skipped(s.key),
+    status: i === current ? 'active' : valid[s.key] && canOpen(i) ? 'done' : 'todo',
+  }));
+
   return (
-    <Screen>
-      <View style={styles.top}>
-        <BackButton />
-        <ThemedText type="small" themeColor="textSecondary">
-          {index + 1} dari {SECTIONS.length}
-        </ThemedText>
-      </View>
+    // key: pindah langkah memasang ulang layar sehingga gulir kembali ke atas di web dan HP.
+    <Screen key={current}>
+      <BackButton onPress={() => (current > 0 ? setStep(current - 1) : goBack('/onboarding'))} />
       <ThemedText type="screenTitle" accessibilityRole="header">
         ATUR RENCANAMU
       </ThemedText>
+      <Stepper steps={steps} onSelect={setStep} />
 
-      {SECTIONS.map((s, i) => (
-        <SectionCard
-          key={s.key}
-          number={i + 1}
-          title={s.title}
-          open={open === s.key}
-          done={valid[s.key] && open !== s.key}
-          summary={skipped(s.key) ? 'Tidak ditanyakan untukmu' : valid[s.key] ? summary[s.key] : undefined}
-          onOpen={canOpen(s.key) && open !== s.key ? () => setOpen(s.key) : undefined}>
-          {content[s.key]}
-        </SectionCard>
-      ))}
+      <View style={styles.body}>{content[open]}</View>
 
       <View style={styles.spacer} />
       <PillButton
-        label={remaining.length ? 'Lanjut' : blocked ? 'Selesai' : 'Lihat hasilku'}
+        label={!isLast ? 'Lanjut' : blocked ? 'Selesai' : 'Lihat hasilku'}
         disabled={!valid[open]}
         onPress={next}
       />
+      {current > 0 ? <PillButton variant="outline" label="Kembali" onPress={() => setStep(current - 1)} /> : null}
     </Screen>
   );
 }
 
-function BackButton() {
+function BackButton({ onPress }: { onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable
-      onPress={() => goBack('/onboarding')}
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel="Kembali"
       style={({ pressed }) => [styles.back, { borderColor: theme.border, backgroundColor: theme.backgroundElement }, pressed && styles.pressed]}>
@@ -196,78 +175,9 @@ function BackButton() {
   );
 }
 
-function SectionCard({
-  number,
-  title,
-  open,
-  done,
-  summary,
-  onOpen,
-  children,
-}: {
-  number: number;
-  title: string;
-  open: boolean;
-  done: boolean;
-  summary?: string;
-  onOpen?: () => void;
-  children: ReactNode;
-}) {
-  const theme = useTheme();
-  return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: theme.backgroundElement, borderColor: open ? theme.primary : theme.border },
-        open && styles.cardOpen,
-      ]}>
-      <Pressable
-        onPress={onOpen}
-        disabled={!onOpen}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open, disabled: !onOpen }}
-        accessibilityLabel={`${title}${summary && !open ? `, ${summary}` : ''}`}
-        style={({ pressed }) => [styles.header, pressed && styles.pressed]}>
-        {done ? (
-          <Ionicons name="checkmark-circle" size={26} color={theme.primary} />
-        ) : (
-          <View style={[styles.badge, { backgroundColor: open ? theme.primary : theme.background }]}>
-            <ThemedText type="smallBold" style={{ color: open ? '#FFFFFF' : theme.textSecondary }}>
-              {number}
-            </ThemedText>
-          </View>
-        )}
-        <View style={styles.headerText}>
-          <ThemedText type="smallBold" style={styles.title}>
-            {title}
-          </ThemedText>
-          {summary && !open ? (
-            <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-              {summary}
-            </ThemedText>
-          ) : null}
-        </View>
-        {done && onOpen ? (
-          <ThemedText type="smallBold" themeColor="link">
-            Ubah
-          </ThemedText>
-        ) : null}
-      </Pressable>
-      {open ? <View style={styles.body}>{children}</View> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   back: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  card: { borderWidth: 1, borderRadius: 16 },
-  cardOpen: { borderWidth: 1.5 },
-  header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: Spacing.three, padding: Spacing.three },
-  badge: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  headerText: { flex: 1, gap: 2 },
-  title: { letterSpacing: 0.5 },
-  body: { gap: Spacing.three, paddingHorizontal: Spacing.three, paddingBottom: Spacing.three },
+  body: { gap: Spacing.three },
   spacer: { flex: 1, minHeight: Spacing.two },
   pressed: { opacity: 0.6 },
 });
