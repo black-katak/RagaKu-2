@@ -9,6 +9,7 @@ import { BodyFigure } from '@/components/ui/body-figure';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { PillButton } from '@/components/ui/pill-button';
 import { Screen, TextLink } from '@/components/ui/screen';
 import { WeightChart } from '@/components/ui/weight-chart';
 import { WeightSheet } from '@/components/weight-sheet';
@@ -73,6 +74,9 @@ export default function ProgressScreen() {
 
   return (
     <Screen tab title="Progres" aside={body ?? undefined}>
+      {!blocked && !hideBody ? (
+        <PillButton label="Cek TB, BB & lingkar dari kamera" onPress={() => router.push('/measurement')} />
+      ) : null}
       {blocked ? null : <WeekBars data={data} today={today} />}
       {blocked ? null : <MonthCard data={data} today={today} showWeight={!hideBody} />}
       {!blocked || data.workouts.length ? <History workouts={data.workouts} /> : null}

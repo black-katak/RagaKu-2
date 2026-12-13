@@ -445,6 +445,13 @@ class MeasurementResult(BaseModel):
     note: str = "Hasil adalah estimasi dari foto. Foto asli dihapus setelah diproses."
 
 
+class ProgressEstimateResult(BaseModel):
+    """Combined photo estimates used by the progress check-in flow."""
+
+    body: BodyEstimateResult
+    measurements: MeasurementResult
+
+
 # --------------------------------------------------------------------------- #
 # Generic error envelope
 # --------------------------------------------------------------------------- #

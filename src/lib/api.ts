@@ -171,6 +171,18 @@ export interface MeasurementResponse {
   note: string;
 }
 
+export interface BodyEstimateResponse {
+  height_cm: number;
+  weight_kg: number;
+  confidence: 'low' | 'medium' | 'high';
+  warnings: string[];
+}
+
+export interface ProgressEstimateResponse {
+  body: BodyEstimateResponse;
+  measurements: MeasurementResponse;
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -424,5 +436,12 @@ export const api = {
     form.append('gender', gender);
     await appendPhoto(form, photoUri);
     return postPhoto<MeasurementResponse>('/api/v1/measure', form, 'Pengukuran gagal.');
+  },
+
+  async estimateProgress(photoUri: string, gender: Gender): Promise<ProgressEstimateResponse> {
+    const form = new FormData();
+    form.append('gender', gender);
+    await appendPhoto(form, photoUri);
+    return postPhoto<ProgressEstimateResponse>('/api/v1/estimate-progress', form, 'Perkiraan progres dari foto gagal.');
   },
 };

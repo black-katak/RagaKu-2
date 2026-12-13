@@ -37,6 +37,7 @@ from app.schemas import (
     MeasurementResult,
     PlanRequest,
     PlanResponse,
+    ProgressEstimateResult,
     WeekPlanResponse,
 )
 from app.services import ai_chat, ai_plan, ai_week, gemini_estimator, health
@@ -280,6 +281,38 @@ async def estimate_body(
     if isinstance(result, JSONResponse):
         limits.refund("photo", caller)
     return result
+
+
+@app.post("/api/v1/estimate-progress", response_model=ProgressEstimateResult)
+async def estimate_progress(
+    photo: UploadFile = File(...),
+    gender: str = Form("male"),
+    settings: Settings = Depends(get_settings),
+    caller: limits.Caller = Depends(limits.get_caller),
+) -> ProgressEstimateResult | JSONResponse:
+    """Estimate height, weight, and circumferences from one uploaded photo."""
+    photo_data = await _read_photo(photo)
+    if isinstance(photo_data, JSONResponse):
+        return photo_data
+    image_bytes, mime_type = photo_data
+
+    if limited := limits.take("photo", caller):
+        return limited
+    body = await gemini_estimator.estimate_body(settings, image_bytes, mime_type)
+    if isinstance(body, JSONResponse):
+        limits.refund("photo", caller)
+        return body
+
+    gender_enum = (
+        Gender.female if gender.strip().lower() in ("female", "wanita") else Gender.male
+    )
+    measurements = await gemini_estimator.estimate_measurements(
+        settings, image_bytes, mime_type, body.height_cm, gender_enum
+    )
+    if isinstance(measurements, JSONResponse):
+        limits.refund("photo", caller)
+        return measurements
+    return ProgressEstimateResult(body=body, measurements=measurements)
 
 
 @app.post("/api/v1/chat", response_model=ChatResponse)

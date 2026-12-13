@@ -50,6 +50,14 @@
         {
           "photosPermission": "RagaKu memerlukan akses galeri untuk memilih foto pengukuran tubuh."
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "RagaKu menggunakan akses foto untuk menyimpan gambar progres.",
+          "savePhotosPermission": "RagaKu menyimpan gambar progres ke galeri.",
+          "granularPermissions": ["photo"]
+        }
       ]
     ],
     "experiments": {

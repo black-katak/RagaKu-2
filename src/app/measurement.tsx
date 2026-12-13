@@ -4,8 +4,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { Redirect } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, Platform, Pressable, StyleSheet, View } from 'react-native';
+import type Svg from 'react-native-svg';
 
 import { useApp } from '@/components/app-data';
+import ProgressPoster from '@/components/progress-poster';
+import ProgressPhotoPoster from '@/components/progress-photo-poster';
+import type { ProgressPosterData } from '@/components/progress-poster';
 import { ThemedText } from '@/components/themed-text';
 import { Card } from '@/components/ui/card';
 import { Notice } from '@/components/ui/notice';
@@ -16,8 +20,9 @@ import { goBack, Screen, TextLink } from '@/components/ui/screen';
 import { Spacing } from '@/constants/theme';
 import { ApiError, api } from '@/lib/api';
 import { formatDay } from '@/lib/dates';
-import { formatNumber, upsertByDate, type MeasurementRecord } from '@/lib/model';
+import { formatNumber, HEIGHT_RANGE, upsertByDate, WEIGHT_RANGE, type MeasurementRecord } from '@/lib/model';
 import { inRange } from '@/lib/setup';
+import { saveProgressImage } from '@/lib/save-progress-image';
 
 type Phase = 'choose' | 'consent' | 'guide' | 'camera' | 'processing' | 'edit' | 'saved';
 type FieldKey = 'waistCm' | 'hipCm' | 'chestCm' | 'shoulderWidthCm' | 'armLengthCm' | 'neckCm';
@@ -36,12 +41,23 @@ export default function MeasurementScreen() {
   const { heightCm, sex, screening } = data.answers;
   const [permission, requestPermission] = useCameraPermissions();
   const camera = useRef<CameraView>(null);
+  const posterRef = useRef<Svg>(null);
+  const photoPosterRef = useRef<Svg>(null);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
   const [phase, setPhase] = useState<Phase>('choose');
   const [problem, setProblem] = useState<{ title: string; message?: string; uri?: string } | null>(null);
   const [values, setValues] = useState<Partial<Record<FieldKey, number | null>>>({});
   const [source, setSource] = useState<'manual' | 'photo'>('manual');
   const [previous, setPrevious] = useState<MeasurementRecord | null>(null);
+  const latestWeight = data.weights[data.weights.length - 1]?.weightKg ?? data.answers.weightKg;
+  const [heightValue, setHeightValue] = useState<number | null>(heightCm);
+  const [weightValue, setWeightValue] = useState<number | null>(latestWeight);
+  const [estimateWarnings, setEstimateWarnings] = useState<string[]>([]);
+  const [savingPoster, setSavingPoster] = useState(false);
+  const [galleryError, setGalleryError] = useState<string | null>(null);
+  const [gallerySaved, setGallerySaved] = useState(false);
+  const [photoUri, setPhotoUri] = useState<string | null>(null);
+  const [photoPosterReady, setPhotoPosterReady] = useState(false);
 
   useEffect(() => {
     if (phase !== 'processing') return;
@@ -53,23 +69,41 @@ export default function MeasurementScreen() {
 
   const manual = () => {
     setValues({});
+    setPhotoUri(null);
+    setPhotoPosterReady(false);
+    setHeightValue(data.answers.heightCm);
+    setWeightValue(data.weights[data.weights.length - 1]?.weightKg ?? data.answers.weightKg);
     setSource('manual');
+    setEstimateWarnings([]);
     setProblem(null);
     setPhase('edit');
   };
 
   const processPhoto = async (uri: string) => {
-    if (!heightCm || !sex) return;
+    if (!sex) return;
     setPhase('processing');
     setProblem(null);
     try {
-      const result = await api.measure(uri, heightCm, sex);
+      const result = await api.estimateProgress(uri, sex);
+      const body = result.body;
+      const measurements = result.measurements;
+      setPhotoUri(uri);
+      setPhotoPosterReady(false);
+      setHeightValue(body.height_cm);
+      setWeightValue(body.weight_kg);
+      setEstimateWarnings([
+        ...body.warnings,
+        ...measurements.warnings,
+        ...(body.confidence === 'low' || measurements.confidence === 'low'
+          ? ['Tingkat keyakinan perkiraan foto ini rendah. Periksa dan koreksi angkanya.']
+          : []),
+      ]);
       setValues({
-        waistCm: result.waist_cm,
-        hipCm: result.hip_cm,
-        chestCm: result.chest_cm,
-        shoulderWidthCm: result.shoulder_width_cm,
-        armLengthCm: result.arm_length_cm,
+        waistCm: measurements.waist_cm,
+        hipCm: measurements.hip_cm,
+        chestCm: measurements.chest_cm,
+        shoulderWidthCm: measurements.shoulder_width_cm,
+        armLengthCm: measurements.arm_length_cm,
       });
       setSource('photo');
       setPhase('edit');
@@ -116,12 +150,51 @@ export default function MeasurementScreen() {
   };
 
   const filled = FIELDS.filter((f) => values[f.key] != null);
-  const valid = filled.length > 0 && filled.every((f) => inRange(values[f.key] ?? null, f));
+  const bodyValuesValid = inRange(heightValue, HEIGHT_RANGE) && inRange(weightValue, WEIGHT_RANGE);
+  const valid =
+    ((filled.length > 0 && filled.every((f) => inRange(values[f.key] ?? null, f))) ||
+      (source === 'photo' && bodyValuesValid)) &&
+    (source !== 'photo' || bodyValuesValid);
 
   const save = () => {
     setPrevious([...data.measurements].reverse().find((m) => m.date !== today) ?? null);
-    update((d) => ({ ...d, measurements: upsertByDate(d.measurements, { date: today, ...values, source }) }));
+    update((d) => ({
+      ...d,
+      answers: {
+        ...d.answers,
+        heightCm: heightValue ?? d.answers.heightCm,
+        weightKg: weightValue ?? d.answers.weightKg,
+      },
+      weights:
+        weightValue == null || (source === 'manual' && weightValue === latestWeight)
+          ? d.weights
+          : upsertByDate(d.weights, { date: today, weightKg: weightValue }),
+      measurements: upsertByDate(d.measurements, { date: today, ...values, source }),
+    }));
     setPhase('saved');
+  };
+
+  const saveImage = async (svg: Svg | null) => {
+    setSavingPoster(true);
+    setGalleryError(null);
+    setGallerySaved(false);
+    const result = await saveProgressImage(svg);
+    setSavingPoster(false);
+    if (result === 'denied') setGalleryError('Izin galeri diperlukan untuk menyimpan gambar.');
+    else if (result === 'development-build-required') {
+      setGalleryError('Expo Go di Android membatasi penyimpanan galeri. Jalankan RagaKu lewat development build untuk memakai fitur ini.');
+    }
+    else if (result === 'failed') setGalleryError('Gambar belum bisa disimpan. Coba lagi sebentar.');
+    else setGallerySaved(true);
+  };
+
+  const posterData: ProgressPosterData = {
+    date: formatDay(today),
+    heightCm: heightValue,
+    weightKg: weightValue,
+    waistCm: values.waistCm ?? null,
+    hipCm: values.hipCm ?? null,
+    chestCm: values.chestCm ?? null,
   };
 
   if (phase === 'choose') {
@@ -129,9 +202,9 @@ export default function MeasurementScreen() {
       <Screen title="Ukuran tubuh" backTo="/progress">
         <OptionRow label="Isi manual" detail="Pakai pita ukur, hasil paling akurat" onPress={manual} />
         <OptionRow
-          label="Pakai foto"
-          detail="Perkiraan dari satu foto seluruh badan"
-          disabled={!heightCm || !sex}
+          label="Cek dari kamera"
+          detail="Perkirakan tinggi, berat, dan lingkar tubuh; hasil bisa kamu koreksi"
+          disabled={!sex}
           onPress={() => setPhase('consent')}
         />
       </Screen>
@@ -143,10 +216,11 @@ export default function MeasurementScreen() {
       <Screen title="Ke mana fotomu pergi">
         <Card style={styles.list}>
           <ThemedText>
-            Fotomu dikirim lewat server RagaKu ke Google Gemini untuk memperkirakan ukuran tubuh, bersama tinggi
-            dan jenis kelamin untuk perhitungan.
+            Fotomu dikirim lewat server RagaKu ke Google Gemini untuk memperkirakan tinggi, berat, dan lingkar tubuh.
+            Jenis kelamin digunakan untuk membantu memperkirakan lingkar tubuh.
           </ThemedText>
           <ThemedText>RagaKu tidak menyimpan fotonya. Yang disimpan hanya angka yang kamu setujui.</ThemedText>
+          <ThemedText>Kalau memilih simpan foto progres, foto dan angka yang kamu koreksi akan digabung ke gambar di galeri ponselmu.</ThemedText>
           <ThemedText>Google memproses foto itu menurut ketentuan layanannya sendiri.</ThemedText>
         </Card>
         <PillButton label="Setuju" onPress={() => setPhase('guide')} />
@@ -214,6 +288,16 @@ export default function MeasurementScreen() {
             ? 'Semua angka ini perkiraan dari foto. Perbaiki yang kurang tepat sebelum menyimpan.'
             : 'Isi yang kamu punya saja, dalam cm.'
         }>
+        <NumberField label="Tinggi badan (cm)" value={heightValue} {...HEIGHT_RANGE} decimal onChange={setHeightValue} />
+        <NumberField label="Berat badan (kg)" value={weightValue} {...WEIGHT_RANGE} decimal onChange={setWeightValue} />
+        {source === 'photo' ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Tinggi, berat, dan lingkar dari foto hanya perkiraan. Ubah angkanya sebelum menyimpan bila perlu.
+          </ThemedText>
+        ) : null}
+        {estimateWarnings.length ? (
+          <Notice tone="warning" title="Perhatikan hasil perkiraan" message={estimateWarnings.join(' ')} />
+        ) : null}
         {FIELDS.map((f) => (
           <NumberField
             key={f.key}
@@ -236,6 +320,18 @@ export default function MeasurementScreen() {
       title="Tersimpan"
       subtitle={previous ? `Dibanding ${formatDay(previous.date)}` : 'Ini ukuran pertamamu. Ukur lagi sekitar 4 minggu lagi untuk melihat perubahannya.'}>
       <Card style={styles.list}>
+        {heightValue != null ? (
+          <View style={styles.row}>
+            <ThemedText>Tinggi badan</ThemedText>
+            <ThemedText>{formatNumber(heightValue)} cm</ThemedText>
+          </View>
+        ) : null}
+        {weightValue != null ? (
+          <View style={styles.row}>
+            <ThemedText>Berat badan</ThemedText>
+            <ThemedText>{formatNumber(weightValue)} kg</ThemedText>
+          </View>
+        ) : null}
         {filled.map((f) => {
           const now = values[f.key] ?? 0;
           const before = previous?.[f.key];
@@ -256,6 +352,40 @@ export default function MeasurementScreen() {
           Angka dari foto adalah perkiraan, jadi selisih kecil belum tentu perubahan nyata.
         </ThemedText>
       ) : null}
+      <View style={styles.posterWrap}>
+        <ProgressPoster ref={posterRef} data={posterData} />
+      </View>
+      {galleryError ? <Notice tone="warning" title="Belum tersimpan ke galeri" message={galleryError} /> : null}
+      {gallerySaved ? <Notice title="Gambar tersimpan ke galeri" /> : null}
+      {Platform.OS === 'web' ? (
+        <ThemedText type="small" themeColor="textSecondary">Penyimpanan ke galeri tersedia di aplikasi ponsel.</ThemedText>
+      ) : (
+        <PillButton label="Simpan kartu data" loading={savingPoster} onPress={() => void saveImage(posterRef.current)} />
+      )}
+      {source === 'photo' && photoUri ? (
+        <>
+          <ThemedText type="smallBold">Foto progres untuk dibagikan</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Pratinjau ini menggabungkan foto dengan angka yang sudah kamu koreksi. Periksa sebelum menyimpannya atau membagikannya.
+          </ThemedText>
+          <View style={styles.posterWrap}>
+            <ProgressPhotoPoster
+              ref={photoPosterRef}
+              data={posterData}
+              photoUri={photoUri}
+              onImageLoaded={() => setPhotoPosterReady(true)}
+            />
+          </View>
+          {Platform.OS === 'web' ? null : (
+            <PillButton
+              label="Simpan foto + data ke galeri"
+              loading={savingPoster}
+              disabled={!photoPosterReady}
+              onPress={() => void saveImage(photoPosterRef.current)}
+            />
+          )}
+        </>
+      ) : null}
       <PillButton label="Selesai" onPress={() => goBack('/progress')} />
     </Screen>
   );
@@ -264,6 +394,7 @@ export default function MeasurementScreen() {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   list: { gap: Spacing.two },
+  posterWrap: { width: '100%', maxWidth: 360, aspectRatio: 360 / 450, alignSelf: 'center', borderRadius: 20, overflow: 'hidden' },
   row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', columnGap: Spacing.three },
   // Rasio tetap supaya bingkai foto sama di semua ukuran layar.
   cameraWrap: { width: '100%', maxWidth: 420, aspectRatio: 3 / 4, alignSelf: 'center', borderRadius: 20, overflow: 'hidden' },
